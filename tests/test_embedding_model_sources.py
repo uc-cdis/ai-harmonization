@@ -19,6 +19,7 @@ from embedding_model.sources import (
     cde,
     cdisc,
     common,
+    gwas,
     loinc,
     ncit,
     nhanes,
@@ -29,6 +30,7 @@ from embedding_model.sources import (
 
 NCIT = "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#"
 OBO = "http://purl.obolibrary.org/obo/"
+EFO = "http://www.ebi.ac.uk/efo/"
 
 
 def rdf(body, header=""):
@@ -1224,6 +1226,154 @@ class TestPhenx:
         ) as raised:
             phenx.fetch_source(tmp_path, manifest)
         assert "follow 'Newer releases'" in str(raised.value)
+
+
+def gwas_tsv(rows, header=tuple(gwas.COLUMNS)):
+    """A ``gwas-efo-trait-mappings.tsv`` of (trait, term label, term IRI, parent label, parent IRI) rows."""
+    lines = ["\t".join(header), *("\t".join(row) for row in rows)]
+    return ("\n".join(lines) + "\n").encode()
+
+
+KIDNEY_CANCER_ROWS = [
+    (
+        "Kidney cancer",
+        "kidney cancer",
+        f"{OBO}MONDO_9999904",
+        "Cancer",
+        f"{EFO}EFO_9999911",
+    ),
+    (
+        "Kidney cancer",
+        "renal carcinoma",
+        f"{EFO}EFO_9999905",
+        "Cancer",
+        f"{EFO}EFO_9999911",
+    ),
+    (
+        "Renal cell cancer",
+        "renal carcinoma",
+        f"{EFO}EFO_9999905",
+        "Cancer",
+        f"{EFO}EFO_9999911",
+    ),
+    (
+        "Clear cell renal cell carcinoma",
+        "renal carcinoma",
+        f"{EFO}EFO_9999905",
+        "Cancer",
+        f"{EFO}EFO_9999911",
+    ),
+]
+
+
+class TestGwas:
+    """The GWAS Catalog's trait mappings."""
+
+    def test_rows_get_their_terms_short_id_and_are_sorted_and_open(self, tmp_path):
+        """read_mappings names the columns, and takes each term's id from the end of its IRI.
+
+        It sorts the rows by trait and term id, and marks every row open.
+        """
+        path = tmp_path / "gwas-efo-trait-mappings.tsv"
+        path.write_bytes(
+            gwas_tsv(
+                [
+                    KIDNEY_CANCER_ROWS[1],
+                    (
+                        "Childhood onset asthma",
+                        "childhood onset asthma",
+                        f"{OBO}MONDO_9999907",
+                        "Other disease",
+                        f"{EFO}EFO_9999912",
+                    ),
+                ]
+            )
+        )
+        assert gwas.read_mappings(path).to_dict("records") == [
+            {
+                "trait": "Childhood onset asthma",
+                "term_label": "childhood onset asthma",
+                "term_id": "MONDO_9999907",
+                "term_iri": f"{OBO}MONDO_9999907",
+                "parent_label": "Other disease",
+                "parent_iri": f"{EFO}EFO_9999912",
+                "open": True,
+            },
+            {
+                "trait": "Kidney cancer",
+                "term_label": "renal carcinoma",
+                "term_id": "EFO_9999905",
+                "term_iri": f"{EFO}EFO_9999905",
+                "parent_label": "Cancer",
+                "parent_iri": f"{EFO}EFO_9999911",
+                "open": True,
+            },
+        ]
+
+    def test_a_quote_mark_is_text(self, tmp_path):
+        """A trait that begins with a quote mark keeps it."""
+        path = tmp_path / "gwas-efo-trait-mappings.tsv"
+        path.write_bytes(
+            gwas_tsv(
+                [
+                    (
+                        '"Sugar" intake',
+                        "sugar consumption measurement",
+                        f"{EFO}EFO_9999908",
+                        "Other measurement",
+                        f"{EFO}EFO_9999913",
+                    )
+                ]
+            )
+        )
+        assert gwas.read_mappings(path).trait.tolist() == ['"Sugar" intake']
+
+    def test_a_file_without_a_column_is_refused(self, tmp_path):
+        """A release file that lacks one of COLUMNS is refused, with the column named."""
+        path = tmp_path / "gwas-efo-trait-mappings.tsv"
+        path.write_bytes(
+            gwas_tsv(
+                [("Kidney cancer", "renal carcinoma", "Cancer", "")],
+                header=("Disease trait", "EFO term", "Parent term", "Parent URI"),
+            )
+        )
+        with pytest.raises(ValueError, match="has no column EFO URI"):
+            gwas.read_mappings(path)
+
+    def test_the_fetch_reads_the_release_that_the_manifest_pins(
+        self, monkeypatch, tmp_path
+    ):
+        """fetch_source reads the pinned date's folder in the archive, and keeps the file under its date.
+
+        It records the file's SHA-256, and counts its mappings, traits and
+        terms: 4 rows, of 3 traits ("Kidney cancer" twice), mapped to 2 terms.
+        """
+        url = (
+            "https://ftp.ebi.ac.uk/pub/databases/gwas/releases/2099/01/31/"
+            "gwas-efo-trait-mappings.tsv"
+        )
+        release_file = gwas_tsv(KIDNEY_CANCER_ROWS)
+        monkeypatch.setattr(gwas, "downloaded", served({url: release_file}))
+        manifest = {"sources": [{"name": gwas.RELEASE, "version": "2099-01-31"}]}
+        tables, found, counts = gwas.fetch_source(tmp_path, manifest)
+        assert (
+            tmp_path / "gwas-efo-trait-mappings-2099-01-31.tsv"
+        ).read_bytes() == release_file
+        assert found == [
+            {
+                "role": "release",
+                "name": gwas.RELEASE,
+                "location": url,
+                "version": "2099-01-31",
+                "sha256": hashlib.sha256(release_file).hexdigest(),
+                "license": gwas.LICENSE,
+                "citation": gwas.CITATION,
+            }
+        ]
+        assert (len(tables["mappings"]), counts) == (
+            4,
+            {"mappings": 4, "traits": 3, "terms": 2},
+        )
 
 
 class TestCommon:

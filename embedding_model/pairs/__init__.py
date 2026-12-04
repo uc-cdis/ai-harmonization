@@ -27,6 +27,7 @@ from embedding_model.pairs import (
     cde,
     cdisc,
     common,
+    gwas,
     loinc,
     ncit,
     nhanes,
@@ -52,6 +53,7 @@ READERS = {
     "cadsr": cadsr,
     "nhanes": nhanes,
     "phenx": phenx,
+    "gwas": gwas,
 }
 
 

@@ -112,3 +112,4 @@ canonical.
 | [caDSR](sources.md#cadsr) | the long name | the short name, alternate names, question texts | the definition | the value meanings, or else the values |
 | [NHANES](sources.md#nhanes) | the codebook's English Text, or else the SAS label, or else the variable list's description | the variable's name, its SAS label and its variable list description | none | the value labels |
 | [PhenX](sources.md#phenx) | the variable's description | the variable's name, and mapped dbGaP variables | none | the value labels |
+| [GWAS Catalog](sources.md#gwas-catalog) | the term's label | each trait mapped to that term, unless it is the label | none | none |

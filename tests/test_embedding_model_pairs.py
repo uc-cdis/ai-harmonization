@@ -13,6 +13,7 @@ from embedding_model.pairs import (
     cde,
     cdisc,
     common,
+    gwas,
     loinc,
     ncit,
     nhanes,
@@ -1358,6 +1359,114 @@ class TestPhenx:
             "Yes",
             "Not applicable",
         ]
+
+
+class TestGwas:
+    """The GWAS Catalog's terms, with the traits mapped to them."""
+
+    @staticmethod
+    def tables(rows):
+        """The tables: one ``mappings`` table of (trait, term label, term id) rows, every row open."""
+        traits, term_labels, term_ids = zip(*rows)
+        return {
+            "mappings": table(
+                trait=list(traits),
+                term_label=list(term_labels),
+                term_id=list(term_ids),
+                open=[True] * len(rows),
+            )
+        }
+
+    def test_a_term_holds_each_trait_mapped_to_it(self):
+        """Each trait mapped to a term is a text of that term, with the term type "reported trait".
+
+        The term's label is the canonical.
+        """
+        tables = self.tables(
+            [
+                (
+                    "LDL cholesterol levels",
+                    "low density lipoprotein cholesterol measurement",
+                    "EFO_9999901",
+                ),
+                (
+                    "Plasma LDL cholesterol",
+                    "low density lipoprotein cholesterol measurement",
+                    "EFO_9999901",
+                ),
+            ]
+        )
+        (term,) = gwas.items(tables)
+        assert (term.id, term.canonical) == (
+            "EFO_9999901",
+            "low density lipoprotein cholesterol measurement",
+        )
+        assert [(text.text, text.term_type) for text in term.texts] == [
+            ("LDL cholesterol levels", "reported trait"),
+            ("Plasma LDL cholesterol", "reported trait"),
+        ]
+
+    def test_a_trait_mapped_to_several_terms_is_a_text_of_each(self):
+        """A trait mapped to two terms is a text of both."""
+        tables = self.tables(
+            [
+                (
+                    "Blood pressure and heart rate",
+                    "systolic blood pressure",
+                    "EFO_9999902",
+                ),
+                ("Blood pressure and heart rate", "heart rate", "EFO_9999903"),
+            ]
+        )
+        assert [
+            (term.id, [text.text for text in term.texts]) for term in gwas.items(tables)
+        ] == [
+            ("EFO_9999902", ["Blood pressure and heart rate"]),
+            ("EFO_9999903", ["Blood pressure and heart rate"]),
+        ]
+
+    def test_a_trait_that_is_one_terms_label_is_a_text_of_its_other_term(self):
+        """A trait mapped to the term that it names and to a second term is a text of the second only.
+
+        "Kidney cancer" is mapped to "kidney cancer" and to "renal carcinoma".
+        The first row's term has no other trait, so it gives no item.
+        """
+        tables = self.tables(
+            [
+                ("Kidney cancer", "kidney cancer", "MONDO_9999904"),
+                ("Kidney cancer", "renal carcinoma", "EFO_9999905"),
+            ]
+        )
+        (term,) = gwas.items(tables)
+        assert (term.id, [text.text for text in term.texts]) == (
+            "EFO_9999905",
+            ["Kidney cancer"],
+        )
+
+    def test_a_row_with_an_empty_term_id_gives_no_item(self):
+        """A row with an empty term id gives no item. The other row still does."""
+        tables = self.tables(
+            [
+                ("Plasma LDL cholesterol", "low density lipoprotein cholesterol", ""),
+                (
+                    "LDL cholesterol levels",
+                    "low density lipoprotein cholesterol measurement",
+                    "EFO_9999901",
+                ),
+            ]
+        )
+        assert [term.id for term in gwas.items(tables)] == ["EFO_9999901"]
+
+    def test_a_trait_that_is_its_terms_label_adds_no_text(self):
+        """A trait that is its term's label gives no text. The term's other traits stay."""
+        tables = self.tables(
+            [
+                ("Body mass index", "body mass index", "EFO_9999906"),
+                ("BMI", "body mass index", "EFO_9999906"),
+            ]
+        )
+        (term,) = gwas.items(tables)
+        assert [text.text for text in term.texts] == ["BMI"]
 
 
 def fetched_nhanes(inputs, name="nhanes"):

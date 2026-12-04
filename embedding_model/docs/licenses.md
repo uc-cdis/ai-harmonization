@@ -310,6 +310,28 @@ availability. Each protocol's `availability` says which, as
 > Get the Most From Your Measures. *American Journal of Epidemiology*,
 > *174*(3), 253–260. https://doi.org/10.1093/aje/kwr193
 
+### GWAS Catalog
+
+**Website:** [ebi.ac.uk/gwas](https://www.ebi.ac.uk/gwas/).
+
+**License:** the GWAS Catalog's contents are available under the
+[Terms of Use for EMBL-EBI Services](https://www.ebi.ac.uk/about/terms-of-use)
+([About](https://www.ebi.ac.uk/gwas/docs/about)). EMBL-EBI "places no
+additional restrictions on the use or redistribution of the data available
+via its Data Resources and Tools other than those provided by the original
+data owners".
+
+**SPDX:** `LicenseRef-EMBL-EBI-Terms-of-Use`.
+
+**Reference:**
+
+> Cerezo, M., Sollis, E., Ji, Y., Lewis, E., Abid, A., Bircan, K., Hall, P.,
+> Hayhurst, J., John, S., Mosaku, A., Ramachandran, S., Foreman, A., Ibrahim,
+> A., McLaughlin, J., Pendlington, Z., Stefancsik, R., Lambert, S. A.,
+> McMahon, A., Morales, J., et al. (2024). The NHGRI-EBI GWAS Catalog:
+> Standards for reusability, sustainability and diversity. *Nucleic Acids
+> Research*, *53*(D1), D998–D1005. https://doi.org/10.1093/nar/gkae1070
+
 ## Restricted items
 
 Some sources also mark single items as restricted, in a field of their own.
@@ -324,7 +346,7 @@ the item is not open. The fetch prints the value, so that you can review it.
 
 | source | restriction field | open when |
 |---|---|---|
-| [NCIt](sources.md#ncit), [ontologies](sources.md#ontologies), [CDISC](sources.md#cdisc) | none per item | always: the source's license covers every item |
+| [NCIt](sources.md#ncit), [ontologies](sources.md#ontologies), [CDISC](sources.md#cdisc), [GWAS Catalog](sources.md#gwas-catalog) | none per item | always: the source's license covers every item |
 | [LOINC](sources.md#loinc) | `EXTERNAL_COPYRIGHT_NOTICE`, and a form row's `AdditionalCopyright` | two things hold. First, the code has no notice of its own. Second, it sits in at least one open panel, or in no panel. A panel is closed when it or its code has a notice, or when a panel that it sits in is closed. A notice marks third-party content. |
 | [NIH CDE](sources.md#nih-cde) | `copyrightStatus`, `noRenderAllowed` | `copyrightStatus` is "Public domain, free to use", and `noRenderAllowed` is false. Without `noRenderAllowed`, it is closed. |
 | [caDSR](sources.md#cadsr) | its reference documents | each is of a known kind, other than a "Proprietary Measure Permission". A kind that the fetch has not seen before closes the element. |

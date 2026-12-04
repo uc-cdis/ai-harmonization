@@ -25,7 +25,17 @@ import pandas as pd
 
 from embedding_model import manifests
 from embedding_model.manifests import file_sha256, table_sha256
-from embedding_model.sources import cadsr, cde, cdisc, loinc, ncit, nhanes, obo, phenx
+from embedding_model.sources import (
+    cadsr,
+    cde,
+    cdisc,
+    gwas,
+    loinc,
+    ncit,
+    nhanes,
+    obo,
+    phenx,
+)
 
 MANIFESTS = Path(__file__).resolve().parent / "manifests"
 FETCHERS = {
@@ -37,6 +47,7 @@ FETCHERS = {
     "cadsr": cadsr,
     "nhanes": nhanes,
     "phenx": phenx,
+    "gwas": gwas,
 }
 
 

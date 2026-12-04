@@ -14,6 +14,7 @@ training pairs from these tables.
 | [caDSR](#cadsr) | `cadsr` | NCI's data elements: names, question texts and values | its snapshot date |
 | [NHANES](#nhanes) | `nhanes` | a US health survey's variables: questions and value labels | its state at the first fetch |
 | [PhenX](#phenx) | `phenx` | the variables of standard study measures, and their mappings to [dbGaP](https://www.ncbi.nlm.nih.gov/gap/) variables | its release, for example `Ver 49.0` |
+| [GWAS Catalog](#gwas-catalog) | `gwas` | the traits that genetic studies report, in their authors' words, mapped to ontology terms | its release date, for example `2026-11-19` |
 
 Each source has a committed manifest,
 `embedding_model/sources/manifests/<source>.json`. It pins each release that
@@ -213,3 +214,17 @@ export, `Phenx_DB.zip`.
   `.old` to its name. Write the new release, for example `Ver 50.0`, as the
   `version` of the entry `PhenX database export`. The fetch refuses an export
   of another release.
+
+### GWAS Catalog
+
+`sources fetch` reads the [GWAS Catalog](https://www.ebi.ac.uk/gwas/)'s trait
+mappings, `gwas-efo-trait-mappings.tsv`, from its
+[release archive](https://ftp.ebi.ac.uk/pub/databases/gwas/releases/). Each
+row maps a trait that a study reports to an ontology term. The term is from
+the [Experimental Factor Ontology](https://www.ebi.ac.uk/efo/) (EFO), or from
+an ontology that EFO imports, for example OBA or MONDO.
+
+- **Tables:** `mappings`: each trait and its term, with the term's id.
+- **Newer releases:** the archive keeps each release in a folder named by its
+  date, for example `2026/11/19`. Write the date with dashes, `2026-11-19`, as
+  the `version` of the entry `GWAS Catalog trait mappings`.

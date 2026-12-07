@@ -95,13 +95,13 @@ def short_id(iri):
 def read_ontology(stream, ontology):
     """An ontology's own terms, with their synonyms and definitions.
 
-    read_ontology reads only the ontology's own terms: those whose id has the
-    ontology's prefix, for example ``HP:``. A term needs a name, its
-    ``rdfs:label``, for example "Short stature", unless it is obsolete.
-    read_ontology keeps an obsolete term with what replaced it, even without a
-    name. A term can have several definitions, and a synonym can have several
-    types.
-    read_ontology keeps them all.
+    An own term's id has the ontology's prefix, for example ``HP:``. A term
+    keeps all its definitions, and a synonym all its types. An obsolete term
+    keeps what replaced it, and is kept even without a name.
+
+    read_ontology leaves out the terms of other ontologies. It also leaves out
+    a term that is not obsolete and has no name. A name is the term's
+    ``rdfs:label``, for example "Short stature".
 
     Args:
         stream (file): The OWL file, opened in binary mode.

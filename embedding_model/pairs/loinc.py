@@ -1,4 +1,4 @@
-"""LOINC: each code, around its long common name.
+"""LOINC: each code, with its long common name as the canonical.
 
 The source side holds the code's short name and display name, and its
 question texts. These are the survey question, and the code's wording on each

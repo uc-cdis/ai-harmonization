@@ -732,12 +732,6 @@ def score(
     run's training format, unless ``text_format`` names another format. The
     scores go into the run's folder.
 
-    It refuses a benchmark that the run's corpus was not checked against for
-    leakage, because the model may have learned that benchmark's mappings.
-    The check compares the benchmark's name and its files' checksums. The
-    run's model must have the checksums that its record holds. Any other model
-    has no record, so its leakage is unknown, and score prints a note.
-
     For each benchmark, it writes:
 
     - ``metrics.csv``: one row, with the model's number of parameters and its
@@ -745,6 +739,11 @@ def score(
     - ``per_variable.csv``: every source variable's rank and top-1 target
     - ``config.yaml``: the settings, the model's revision, the
       ai-harmonization commit, and the benchmark's version and checksums
+
+    It scores a run's model only on the benchmarks that the run's corpus was
+    checked against for leakage, by their names and their files' checksums.
+    Any other model has no record, so its leakage is unknown, and score prints
+    a note.
 
     Args:
         model (str): A Hugging Face model id or a model folder on disk.
@@ -767,7 +766,8 @@ def score(
 
             - a benchmark cannot be read, differs from its manifest, or lists
               an expected target that is not among its targets
-            - a run's corpus was not checked against a benchmark
+            - a run's corpus was not checked against a benchmark, so the
+              model may have learned that benchmark's mappings
             - a run's record cannot be read, lacks a field that scoring reads,
               or names an unknown text format
             - a run's model differs from its record

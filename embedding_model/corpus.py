@@ -146,9 +146,12 @@ def built_benchmarks(inputs):
 def combine(frames):
     """The sources' pairs, each pair once, with the studies of every copy.
 
-    ``pairs.common.distinct_pairs`` drops a pair whose two texts normalise to
-    the same two texts as an earlier pair's. The pair kept takes the studies
-    of all its copies, so the study rule still sees a later copy's study.
+    combine keeps the first copy of each pair, through
+    ``pairs.common.distinct_pairs``. Two pairs are copies when their two texts
+    normalise to the same two texts. The copy kept takes the studies of all
+    its copies, so the study rule still sees a later copy's study.
+
+    combine drops the later copies, and gives the source of each.
 
     Args:
         frames (list[pd.DataFrame]): The sources' pairs, in READERS' order.

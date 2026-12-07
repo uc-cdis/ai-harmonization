@@ -1,4 +1,4 @@
-"""NCIt: each concept, around its preferred name.
+"""NCIt: each concept, with its preferred name as the canonical.
 
 The source side holds the concept's synonyms of the same meaning:
 

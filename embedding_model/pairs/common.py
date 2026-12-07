@@ -523,14 +523,16 @@ def worded(text):
 
 
 def cleaned(item):
-    """An item with every text cleaned, and texts that clean to nothing dropped.
+    """An item with every text cleaned.
 
-    When the description is empty, the first other description takes its
-    place. A description loses the publishers' notices about Executive Order
-    14168, in NOTICE. Then it loses the empty headings of the template that
-    some NCIt and caDSR definitions follow, for example ``NOTE(S):``. cleaned
-    drops a description that was only a notice. Of value lists that clean to
-    the same values, cleaned keeps the first.
+    A description loses the publishers' notices about Executive Order 14168,
+    in NOTICE. Then it loses the empty headings of the template that some
+    NCIt and caDSR definitions follow, for example ``NOTE(S):``.
+
+    cleaned drops each text, value or description that cleans to nothing, for
+    example a description that was only a notice. When the description is
+    dropped, the first other description takes its place. Of value lists that
+    clean to the same values, cleaned keeps only the first.
     """
     texts = [
         Text(text, original.term_type, original.question, original.study)
@@ -639,14 +641,17 @@ def distinct(texts, canonical):
 def item_pairs(
     target, names, status, anchor_type, descriptions, to_description, source
 ):
-    """The pairs of one target: a star around its canonical, once per value list.
+    """The pairs of one target, once per value list.
 
     Each name gives a ``name`` pair, and a ``name_description`` pair when the
     target has a description. Each other description gives a
-    ``description_description`` pair, unless it repeats the description or
-    the canonical. When no name is left, item_pairs pairs the canonical with
-    the description alone, as ``name_to_description``, unless the two are the
-    same text.
+    ``description_description`` pair. When no name is left, item_pairs pairs
+    the canonical with the description alone, as ``name_to_description``.
+
+    item_pairs leaves out an other description that repeats the description
+    or the canonical, or that is not a name, such as an id. It gives no
+    ``name_to_description`` pair when the two texts are the same, or when the
+    canonical is not a name.
 
     Args:
         target (Item): The item on the target side.
@@ -800,13 +805,15 @@ def distinct_pairs(pairs):
 def star(items, source):
     """Every pair of a source's items, with what was left out, counted.
 
-    star leaves out the items whose restriction field does not allow use. A
-    retired item with a replacement gives its canonical and its texts to the
-    replacement's canonical. A retired item without a replacement keeps its own
-    canonical. star uses its texts only when no current or draft item has them.
-    When two pairs have the same two texts, star keeps one: the current item's
-    copy, else the draft item's, else the retired item's. The copy kept takes
-    the studies of every copy.
+    A current or draft item gives its own pairs. A retired item with a
+    replacement gives its canonical and its texts to the replacement's
+    canonical. A retired item without a replacement keeps its own canonical,
+    with only the texts that no current or draft item has. Of pairs with the
+    same two texts, star keeps one copy: the current item's, else the draft
+    item's, else the retired item's. The copy kept takes the studies of every
+    copy.
+
+    star leaves out the items whose restriction field does not allow use.
 
     Args:
         items (Iterable[Item]): The source's items.

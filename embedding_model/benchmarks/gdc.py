@@ -339,13 +339,13 @@ def mapping_rows(truth, tables, targets, papers):
     A variable's type and values come from its column, as
     column_type_and_values gives them. The expected targets are:
 
-    - the property that the experts named, in each node that carries it,
-      except the properties of NOT_EXPECTED
+    - the property that the experts named, in each node that carries it
     - the properties that ALSO_EXPECTED gives for that name
 
-    mapping_rows skips and names a published mapping whose
-    property the dictionary does not carry, since a new dictionary can drop or
-    rename a property.
+    mapping_rows leaves out the node properties in NOT_EXPECTED, though they
+    carry the name. It skips and names a published mapping whose property the
+    dictionary does not carry, since a new dictionary can drop or rename a
+    property.
 
     Args:
         truth (dict[str, pd.DataFrame]): The ground truth, from

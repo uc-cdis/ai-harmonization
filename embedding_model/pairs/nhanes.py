@@ -1,4 +1,4 @@
-"""NHANES: each variable of each data file, around its codebook text.
+"""NHANES: each variable of each data file, with its codebook text as the canonical.
 
 A variable in one data file is one item, because each data file has its own
 codebook. The canonical is the codebook's English Text: the question asked,

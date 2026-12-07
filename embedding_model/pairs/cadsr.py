@@ -1,4 +1,4 @@
-"""caDSR: each data element, around its long name.
+"""caDSR: each data element, with its long name as the canonical.
 
 The source side holds the element's short name, some of its alternate names,
 and its question texts. ``items`` uses an alternate name when its type holds

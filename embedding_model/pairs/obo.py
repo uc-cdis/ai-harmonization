@@ -1,4 +1,4 @@
-"""The ontologies: each term, around its label.
+"""The ontologies: each term, with its label as the canonical.
 
 The source side holds the term's EXACT synonyms, of every synonym type.
 RELATED, BROAD and NARROW synonyms do not mean the same thing, so ``items``

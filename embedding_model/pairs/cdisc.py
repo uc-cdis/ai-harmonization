@@ -1,4 +1,4 @@
-"""CDISC: each codelist, around its name, and each term, around its preferred term.
+"""CDISC: each term, with its preferred term as the canonical, and each codelist.
 
 A term can sit in several codelists, with one row in each, so ``items`` merges
 its rows into one item per concept code. A codelist is its own item: its

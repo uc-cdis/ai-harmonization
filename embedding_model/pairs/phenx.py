@@ -1,4 +1,4 @@
-"""PhenX: each variable, around its description.
+"""PhenX: each variable, with its description as the canonical.
 
 Only the variables of protocols that are visible and available give pairs. A
 hidden protocol is an older version of a visible one. A variable also gives no

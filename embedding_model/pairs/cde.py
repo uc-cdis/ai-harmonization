@@ -1,4 +1,4 @@
-"""The NIH CDE Repository: each data element, around its first designation.
+"""The NIH CDE Repository: each data element, with its first designation as the canonical.
 
 The source side holds the element's other designations whose tags are all
 name or question tags, in ``NAME_TAGS``. ``items`` removes the word

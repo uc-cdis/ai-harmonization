@@ -25,7 +25,7 @@ def statements(element):
     A value is the child's text, or the IRI that it points to. ``statements`` keeps
     the text exactly as written, because an axiom finds the statement that it
     annotates by that text. It keeps a defined class's parents as
-    ``DEFINED_PARENT`` statements, and skips other nested structures.
+    ``DEFINED_PARENT`` statements. It skips every other nested structure.
 
     Args:
         element (xml.etree.ElementTree.Element): An ``owl:Class`` or another

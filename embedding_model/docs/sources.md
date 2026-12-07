@@ -14,6 +14,8 @@ training pairs from these tables.
 | [caDSR](#cadsr) | `cadsr` | NCI's data elements: names, question texts and values | its snapshot date |
 | [NHANES](#nhanes) | `nhanes` | a US health survey's variables: questions and value labels | its state at the first fetch |
 | [PhenX](#phenx) | `phenx` | the variables of standard study measures, and their mappings to [dbGaP](https://www.ncbi.nlm.nih.gov/gap/) variables | its release, for example `Ver 49.0` |
+| [dbGaP](#dbgap) | `dbgap` | the variables of studies' public data dictionaries: names, descriptions, types and coded values | the release of each study, as the manifest pins it |
+| [GWAS Catalog](#gwas-catalog) | `gwas` | the traits that genetic studies report, in their authors' words, mapped to ontology terms | its release date, for example `2026-11-19` |
 
 Each source has a committed manifest,
 `embedding_model/sources/manifests/<source>.json`. It pins each release that
@@ -213,3 +215,37 @@ export, `Phenx_DB.zip`.
   `.old` to its name. Write the new release, for example `Ver 50.0`, as the
   `version` of the entry `PhenX database export`. The fetch refuses an export
   of another release.
+
+### dbGaP
+
+`sources fetch` reads the public data dictionaries of
+[dbGaP](https://www.ncbi.nlm.nih.gov/gap/)'s studies, from its
+[study folders](https://ftp.ncbi.nlm.nih.gov/dbgap/studies/): one release of
+each study, as `dbgap.json` pins it. A first fetch can take up to 4 hours.
+Plan it for off-peak hours, as
+[NCBI's guidelines for scripts](https://www.ncbi.nlm.nih.gov/home/about/policies/#scripting)
+ask.
+
+- **Tables:** `variables` and `values`.
+- **If a page cannot be downloaded**, the dbGaP fetch stops, and `sources
+  fetch` goes on with the other sources. Run
+  `python -m embedding_model sources fetch --source dbgap` again. It reuses
+  the pages that it kept.
+- **Newer releases:** delete the release entries from `dbgap.json`'s
+  `sources`, and move `downloads/dbgap/studies/` aside. Then make a
+  [new version](manifests.md#making-a-new-version): its fetch reads each
+  study's latest release, and pins it.
+
+### GWAS Catalog
+
+`sources fetch` reads the [GWAS Catalog](https://www.ebi.ac.uk/gwas/)'s trait
+mappings, `gwas-efo-trait-mappings.tsv`, from its
+[release archive](https://ftp.ebi.ac.uk/pub/databases/gwas/releases/). Each
+row maps a trait that a study reports to an ontology term. The term is from
+the [Experimental Factor Ontology](https://www.ebi.ac.uk/efo/) (EFO), or from
+an ontology that EFO imports, for example OBA or MONDO.
+
+- **Tables:** `mappings`: each trait and its term, with the term's id.
+- **Newer releases:** the archive keeps each release in a folder named by its
+  date, for example `2026/11/19`. Write the date with dashes, `2026-11-19`, as
+  the `version` of the entry `GWAS Catalog trait mappings`.

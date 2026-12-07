@@ -1,0 +1,28 @@
+{
+  "source": "gwas",
+  "version": "1",
+  "fetched": "2026-12-04",
+  "files": {
+    "mappings.parquet": {
+      "rows": 110339,
+      "sha256": "10d3885128c91a033d1b7bf718f270490e2a5b9f6e9815c442cb68fdc9dd4b24",
+      "content_sha256": "eaa4e4015fdc26b58e8296a87ae8e9cbdbe25d306090d06f4e63e8b01c686eeb"
+    }
+  },
+  "sources": [
+    {
+      "role": "release",
+      "name": "GWAS Catalog trait mappings",
+      "location": "https://ftp.ebi.ac.uk/pub/databases/gwas/releases/2026/11/19/gwas-efo-trait-mappings.tsv",
+      "version": "2026-11-19",
+      "sha256": "f124b50053ec48031dab88e4e1a7989426b4f2e0b9aea4258a98e398ba38fc8d",
+      "license": "LicenseRef-EMBL-EBI-Terms-of-Use",
+      "citation": "embedding_model/docs/licenses.md#gwas-catalog"
+    }
+  ],
+  "counts": {
+    "mappings": 110339,
+    "traits": 96583,
+    "terms": 20047
+  }
+}

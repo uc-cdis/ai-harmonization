@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from ai_harmonization.formatters import VALUE_SEPARATOR
-from embedding_model import benchmarks, manifests
+from embedding_model import benchmarks, dbgap, manifests
 from embedding_model.__main__ import main
 from embedding_model.benchmarks import gdc, topmed
 
@@ -48,6 +48,15 @@ VAR_REPORT_XML = textwrap.dedent(
     </data_table>
     """
 )
+
+
+def index_page(names):
+    """A dbGaP folder page that links to each name, with the title that every folder page has."""
+    links = "".join(f'<a href="{name}">{name}</a>\n' for name in names)
+    return (
+        "<html><head><title>Index of /dbgap/studies</title></head>"
+        f"<body>{links}</body></html>"
+    ).encode()
 
 
 def documentation_archive(documents):
@@ -338,41 +347,43 @@ class TestResolveComponents:
     """Finding each cited component in the dbGaP release that it cites."""
 
     @pytest.fixture
-    def served(self, monkeypatch):
+    def fetched(self, monkeypatch):
         """Serve a fictional dbGaP study with two releases, and record each fetched URL."""
-        base = f"{topmed.DBGAP}/phs999999/"
-        summaries = f"{base}phs999999.v1.p1/pheno_variable_summaries/"
+        study_url = f"{dbgap.STUDIES}phs999999/"
+        summaries_url = dbgap.release_url("phs999999.v1.p1")
         pages = {
-            base: b'<a href="phs999999.v1.p1/"><a href="phs999999.v2.p1/">',
-            summaries: (
-                b'<a href="phs999999.v1.pht999999.v1.Exam.data_dict.xml">'
-                b'<a href="phs999999.v1.pht999999.v1.p1.Exam.var_report_2011_02_07.xml">'
-                b'<a href="phs999999.v1.pht999998.v1.Other.data_dict.xml">'
+            study_url: index_page(["phs999999.v1.p1/", "phs999999.v2.p1/"]),
+            summaries_url: index_page(
+                [
+                    "phs999999.v1.pht999999.v1.Exam.data_dict.xml",
+                    "phs999999.v1.pht999999.v1.p1.Exam.var_report_2011_02_07.xml",
+                    "phs999999.v1.pht999998.v1.Other.data_dict.xml",
+                ]
             ),
-            summaries
+            summaries_url
             + "phs999999.v1.pht999999.v1.Exam.data_dict.xml": (DATA_DICT_XML.encode()),
-            summaries
+            summaries_url
             + "phs999999.v1.pht999999.v1.p1.Exam.var_report_2011_02_07.xml": (
                 VAR_REPORT_XML.encode()
             ),
         }
-        fetched = []
+        fetched_urls = []
 
-        def fake_downloaded(url, path):
-            """Serve a page from `pages` once, keeping it where the builder keeps it."""
+        def fake_downloaded(url, path, check=None):
+            """Serve a page from `pages` once, checked and kept where the builder keeps it."""
             if not path.exists():
-                fetched.append(url)
+                fetched_urls.append(url)
+                if check is not None:
+                    check(pages[url])
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(pages[url])
             return path
 
-        monkeypatch.setattr(topmed, "downloaded", fake_downloaded)
-        monkeypatch.setattr(
-            topmed, "cached", lambda url, path: fake_downloaded(url, path).read_bytes()
-        )
-        return fetched
+        monkeypatch.setattr(dbgap, "downloaded", fake_downloaded)
+        monkeypatch.setattr(dbgap.time, "sleep", lambda seconds: None)
+        return fetched_urls
 
-    def test_the_cited_release_and_only_the_cited_tables(self, served, tmp_path):
+    def test_the_cited_release_and_only_the_cited_tables(self, fetched, tmp_path):
         """resolve_components uses the cited release, and fetches only its cited table.
 
         It also fetches a file with a dated name.
@@ -381,27 +392,20 @@ class TestResolveComponents:
             {("phs999999", "1", "pht999999", "1", "phv99999901")}, tmp_path
         )
         assert set(found) == {("phs999999", "1", "phv99999901")}
-        assert [s["version"] for s in sources] == ["phs999999.v1.p1"]
-        assert not any("pht999998" in url for url in served)
-        assert any("var_report_2011_02_07" in url for url in served)
+        assert [source["version"] for source in sources] == ["phs999999.v1.p1"]
+        assert not any("pht999998" in url for url in fetched)
+        assert any("var_report_2011_02_07" in url for url in fetched)
 
-    def test_a_kept_study_listing_without_the_release_is_fetched_again(
-        self, served, tmp_path
+    def test_a_release_missing_from_the_study_page_stops_the_build(
+        self, fetched, tmp_path
     ):
-        """resolve_components fetches a kept study listing again, once, if it is stale.
+        """A reference to v3 stops the build: the study's page lists only v1 and v2."""
+        with pytest.raises(LookupError, match="phs999999 release v3 is not on dbGaP"):
+            topmed.resolve_components(
+                {("phs999999", "3", "pht999999", "1", "phv99999901")}, tmp_path
+            )
 
-        A stale listing lacks the cited release.
-        """
-        stale = tmp_path / "phs999999" / "listing.html"
-        stale.parent.mkdir(parents=True)
-        stale.write_bytes(b'<a href="phs999999.v2.p1/">')
-        found, _ = topmed.resolve_components(
-            {("phs999999", "1", "pht999999", "1", "phv99999901")}, tmp_path
-        )
-        assert set(found) == {("phs999999", "1", "phv99999901")}
-        assert served.count(f"{topmed.DBGAP}/phs999999/") == 1
-
-    def test_a_missing_table_stops_the_build(self, served, tmp_path):
+    def test_a_missing_table_stops_the_build(self, fetched, tmp_path):
         """A cited table that the release does not publish is an error, not a gap."""
         with pytest.raises(LookupError, match="pht999997"):
             topmed.resolve_components(

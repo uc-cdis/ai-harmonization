@@ -12,6 +12,7 @@ import pytest
 import requests
 from defusedxml import DefusedXmlException
 
+from embedding_model import dbgap as dbgap_folders
 from embedding_model import download, manifests, sources
 from embedding_model.__main__ import main
 from embedding_model.sources import (
@@ -19,6 +20,8 @@ from embedding_model.sources import (
     cde,
     cdisc,
     common,
+    dbgap,
+    gwas,
     loinc,
     ncit,
     nhanes,
@@ -29,6 +32,7 @@ from embedding_model.sources import (
 
 NCIT = "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#"
 OBO = "http://purl.obolibrary.org/obo/"
+EFO = "http://www.ebi.ac.uk/efo/"
 
 
 def rdf(body, header=""):
@@ -1009,7 +1013,7 @@ class TestNhanes:
         failed = nhanes.CODEBOOK.format(cycle=2017, data_file="EFGH_J")
         pages[failed] = b"<html><body>Checking your browser...</body></html>"
         monkeypatch.setattr(nhanes, "downloaded", served(pages))
-        with pytest.raises(RuntimeError, match="another page"):
+        with pytest.raises(RuntimeError, match="unexpected page"):
             nhanes.fetch_source(tmp_path, {"sources": []})
         assert not (tmp_path / "codebooks" / "2017" / "EFGH_J.htm").exists()
 
@@ -1224,6 +1228,509 @@ class TestPhenx:
         ) as raised:
             phenx.fetch_source(tmp_path, manifest)
         assert "follow 'Newer releases'" in str(raised.value)
+
+
+def folder_page(folder, names):
+    """A folder page of dbGaP's FTP site, in the shape of its Apache index pages, linking to each name."""
+    parent = folder.rsplit("/", 1)[0]
+    links = "".join(
+        f'<a href="{name}">{name}</a>{" " * 8}2026-08-04 12:50  1.2K\n'
+        for name in names
+    )
+    return (
+        '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">\n<html>\n'
+        f" <head>\n  <title>Index of {folder}</title>\n </head>\n <body>\n"
+        f"<h1>Index of {folder}</h1>\n"
+        "<pre>Name                    Last modified      Size  <hr>"
+        f'<a href="{parent}/">Parent Directory</a>                             -\n'
+        f"{links}<hr></pre>\n</body></html>\n"
+    ).encode()
+
+
+STUDIES_FOLDER = "/dbgap/studies"
+MAINTENANCE_PAGE = (
+    b"<html><head><title>Scheduled maintenance</title></head>"
+    b"<body>The service is down for maintenance.</body></html>"
+)
+DBGAP_RELEASE = "phs999999.v2.p1"
+DBGAP_RELEASE_URL = dbgap_folders.release_url(DBGAP_RELEASE)
+DBGAP_DICTIONARY_FILE = "phs999999.v2.pht999999.v1.Baseline.data_dict.xml"
+DBGAP_REPORT_FILE = "phs999999.v2.pht999999.v1.p1.Baseline.var_report.xml"
+DBGAP_DICTIONARY = b"""<?xml version="1.0"?>
+<data_table id="pht999999.v1" study_id="phs999999.v2" participant_set="1">
+<variable id="phv99999901.v1"><name>BMI</name>
+<description>Body mass index at baseline</description>
+<type>decimal</type><unit>kg/m2</unit></variable>
+<variable id="phv99999902.v1"><name>CURSMK</name>
+<description>Current cigarette smoker</description><type>encoded value</type>
+<value code="1">Yes</value><value code="2">No</value></variable>
+<variable id="phv99999903.v1"><name>AGE</name>
+<description>Age at baseline, in years</description><type>string</type></variable>
+</data_table>"""
+DBGAP_REPORT = b"""<?xml version="1.0"?>
+<data_table name="Baseline" dataset_id="pht999999.v1" study_id="phs999999.v2">
+<variable id="phv99999901.v1.p1" var_name="BMI" calculated_type="decimal"/>
+<variable id="phv99999902.v1.p1" var_name="CURSMK" calculated_type="enum_integer"/>
+<variable id="phv99999903.v1.p1" var_name="AGE" calculated_type="integer"/>
+</data_table>"""
+
+
+class TestDbgap:
+    """dbGaP's data dictionaries and variable reports, from its study folders."""
+
+    def test_a_table_gives_its_variables_and_their_values(self, tmp_path):
+        """read_table keeps each variable with the report's type, and each coded value's label, in order.
+
+        AGE is declared ``string``, but the report calculates ``integer`` from
+        the data, so its type is ``integer``. The types are in
+        ``ai_harmonization.dbgap``'s words: ``decimal`` is ``float``, and a
+        coded variable is ``string/encoded``. A table and a variable are their
+        accessions without their versions. Yes comes before No, as the
+        dictionary lists them, not in the order of their labels.
+        """
+        dictionary = tmp_path / DBGAP_DICTIONARY_FILE
+        report = tmp_path / DBGAP_REPORT_FILE
+        dictionary.write_bytes(DBGAP_DICTIONARY)
+        report.write_bytes(DBGAP_REPORT)
+        variables, values = dbgap.read_table(dictionary, report, "phs999999")
+        row_key = {"study": "phs999999", "table": "pht999999"}
+        assert variables == [
+            {
+                **row_key,
+                "variable": "phv99999901",
+                "name": "BMI",
+                "description": "Body mass index at baseline",
+                "type": "float",
+            },
+            {
+                **row_key,
+                "variable": "phv99999902",
+                "name": "CURSMK",
+                "description": "Current cigarette smoker",
+                "type": "string/encoded",
+            },
+            {
+                **row_key,
+                "variable": "phv99999903",
+                "name": "AGE",
+                "description": "Age at baseline, in years",
+                "type": "integer",
+            },
+        ]
+        assert values == [
+            {**row_key, "variable": "phv99999902", "position": 0, "label": "Yes"},
+            {**row_key, "variable": "phv99999902", "position": 1, "label": "No"},
+        ]
+
+    @pytest.fixture
+    def pages(self):
+        """dbGaP's pages: two studies, one without phenotype tables.
+
+        phs999998's release has no ``pheno_variable_summaries/`` folder, so
+        its page is not found. phs999999 has two releases. Its older one, v1,
+        holds the same table, for a fetch that pins v1.
+        """
+        older_release_url = dbgap_folders.release_url("phs999999.v1.p1")
+        return {
+            dbgap_folders.STUDIES: folder_page(
+                STUDIES_FOLDER, ["phs999998/", "phs999999/"]
+            ),
+            f"{dbgap_folders.STUDIES}phs999998/": folder_page(
+                f"{STUDIES_FOLDER}/phs999998", ["phs999998.v1.p1/"]
+            ),
+            dbgap_folders.release_url("phs999998.v1.p1"): http_error(404),
+            f"{dbgap_folders.STUDIES}phs999999/": folder_page(
+                f"{STUDIES_FOLDER}/phs999999", ["phs999999.v1.p1/", "phs999999.v2.p1/"]
+            ),
+            DBGAP_RELEASE_URL: folder_page(
+                f"{STUDIES_FOLDER}/phs999999/{DBGAP_RELEASE}/pheno_variable_summaries",
+                [DBGAP_DICTIONARY_FILE, DBGAP_REPORT_FILE, "datadict_v2.xsl"],
+            ),
+            DBGAP_RELEASE_URL + DBGAP_DICTIONARY_FILE: DBGAP_DICTIONARY,
+            DBGAP_RELEASE_URL + DBGAP_REPORT_FILE: DBGAP_REPORT,
+            older_release_url: folder_page(
+                f"{STUDIES_FOLDER}/phs999999/phs999999.v1.p1/pheno_variable_summaries",
+                ["phs999999.v1.pht999999.v1.Baseline.data_dict.xml"],
+            ),
+            older_release_url
+            + "phs999999.v1.pht999999.v1.Baseline.data_dict.xml": DBGAP_DICTIONARY.replace(
+                b'study_id="phs999999.v2"', b'study_id="phs999999.v1"'
+            ),
+        }
+
+    @pytest.fixture(autouse=True)
+    def waits(self, monkeypatch):
+        """page's waits, one before each request, counted; they take no time."""
+        waits = []
+        monkeypatch.setattr(dbgap_folders.time, "sleep", waits.append)
+        monkeypatch.setattr(dbgap_folders, "_next_request_time", 0.0)
+        return waits
+
+    def test_without_pins_the_fetch_reads_each_studys_latest_release(
+        self, pages, waits, monkeypatch, tmp_path
+    ):
+        """With no release in the manifest, fetch_source reads each study's latest release, and pins it.
+
+        The counts: 1 release with tables, 1 table with 3 variables. Each of
+        the 7 pages waits for its turn in page: the study list, 2 study pages, 2
+        release pages (one not found), the dictionary and the report. The
+        older release, v1, is not read. The manifest's sources pin the one
+        release that gave a table.
+        """
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        tables, found, counts = dbgap.fetch_source(tmp_path, {"sources": []})
+        assert counts == {
+            "releases": 1,
+            "tables": 1,
+            "unread_dictionaries": 0,
+            "variables": 3,
+        }
+        assert tables["variables"].name.tolist() == ["BMI", "CURSMK", "AGE"]
+        assert tables["variables"].open.tolist() == [True, True, True]
+        assert tables["values"].label.tolist() == ["Yes", "No"]
+        assert len(waits) == 7
+        assert not (tmp_path / "phs999999.v1.p1").exists()
+        assert [
+            (
+                source_entry["role"],
+                source_entry["name"],
+                source_entry["version"],
+                source_entry["license"],
+            )
+            for source_entry in found
+        ] == [
+            (
+                dbgap.RELEASE,
+                "dbGaP variable summaries, phs999999",
+                DBGAP_RELEASE,
+                dbgap.LICENSE,
+            )
+        ]
+
+    def test_a_pinned_release_is_read_without_the_study_list(
+        self, pages, waits, monkeypatch, tmp_path
+    ):
+        """A manifest that pins v1 makes the fetch read v1, though v2 is newer, and read no study list.
+
+        The 2 requests are v1's release page and its dictionary. v1 has no
+        report, so its types are the declared ones: BMI is ``float``, and
+        AGE, declared ``string``, stays ``string``.
+        """
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        pin = {"role": dbgap.RELEASE, "version": "phs999999.v1.p1"}
+        tables, found, _ = dbgap.fetch_source(tmp_path, {"sources": [pin]})
+        assert len(waits) == 2
+        assert not (tmp_path / "studies").exists()
+        assert tables["variables"].type.tolist() == [
+            "float",
+            "string/encoded",
+            "string",
+        ]
+        assert [source_entry["version"] for source_entry in found] == [
+            "phs999999.v1.p1"
+        ]
+
+    def test_a_pinned_release_that_gives_no_table_stops_the_fetch(
+        self, pages, monkeypatch, tmp_path
+    ):
+        """A pinned release whose page is not found stops the fetch and names the release, so its pin is not lost.
+
+        Without pins, the same 404 only means that the release has no
+        tables, as for phs999998.
+        """
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        pins = [
+            {"role": dbgap.RELEASE, "version": DBGAP_RELEASE},
+            {"role": dbgap.RELEASE, "version": "phs999998.v1.p1"},
+        ]
+        with pytest.raises(
+            RuntimeError,
+            match=re.escape("pinned releases give no table: phs999998.v1.p1."),
+        ):
+            dbgap.fetch_source(tmp_path, {"sources": pins})
+
+    def test_without_pins_a_later_fetch_finds_a_newer_release(
+        self, pages, monkeypatch, tmp_path
+    ):
+        """With the kept study pages moved aside, a second fetch without pins finds and pins a release published since.
+
+        Between the two fetches, phs999999 publishes v3, with the same table.
+        """
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        dbgap.fetch_source(tmp_path, {"sources": []})
+        (tmp_path / "studies").rename(tmp_path / "studies.old")
+        newer_release_url = dbgap_folders.release_url("phs999999.v3.p1")
+        pages[f"{dbgap_folders.STUDIES}phs999999/"] = folder_page(
+            f"{STUDIES_FOLDER}/phs999999",
+            ["phs999999.v1.p1/", "phs999999.v2.p1/", "phs999999.v3.p1/"],
+        )
+        pages[newer_release_url] = folder_page(
+            f"{STUDIES_FOLDER}/phs999999/phs999999.v3.p1/pheno_variable_summaries",
+            ["phs999999.v3.pht999999.v1.Baseline.data_dict.xml"],
+        )
+        pages[
+            newer_release_url + "phs999999.v3.pht999999.v1.Baseline.data_dict.xml"
+        ] = DBGAP_DICTIONARY.replace(
+            b'study_id="phs999999.v2"', b'study_id="phs999999.v3"'
+        )
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        _, found, _ = dbgap.fetch_source(tmp_path, {"sources": []})
+        assert [source_entry["version"] for source_entry in found] == [
+            "phs999999.v3.p1"
+        ]
+
+    def test_a_dictionary_that_is_not_well_formed_leaves_out_its_table(
+        self, pages, monkeypatch, tmp_path, capsys
+    ):
+        """A whole dictionary with a byte that is not UTF-8, as dbGaP serves a few, is kept; its table is left out and counted, and its release stays pinned.
+
+        The unit ``kg/m\xb2`` is written with Latin-1's superscript two.
+        """
+        pages[DBGAP_RELEASE_URL + DBGAP_DICTIONARY_FILE] = DBGAP_DICTIONARY.replace(
+            b"kg/m2", b"kg/m\xb2"
+        )
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        tables, found, counts = dbgap.fetch_source(tmp_path, {"sources": []})
+        assert (counts["tables"], counts["unread_dictionaries"]) == (1, 1)
+        assert tables["variables"].empty
+        assert DBGAP_DICTIONARY_FILE in capsys.readouterr().out
+        assert (tmp_path / DBGAP_RELEASE / DBGAP_DICTIONARY_FILE).exists()
+        assert [source_entry["version"] for source_entry in found] == [DBGAP_RELEASE]
+
+    def test_a_later_fetch_makes_no_request(self, pages, waits, monkeypatch, tmp_path):
+        """A second fetch, with the releases that the first one pinned, reads the kept pages without a request."""
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        first_tables, first_found, first_counts = dbgap.fetch_source(
+            tmp_path, {"sources": []}
+        )
+        waits.clear()
+        monkeypatch.setattr(dbgap_folders, "downloaded", served({}))
+        tables, found, counts = dbgap.fetch_source(tmp_path, {"sources": first_found})
+        assert tables["variables"].equals(first_tables["variables"])
+        assert (found, counts) == (first_found, first_counts)
+        assert waits == []
+
+    @pytest.mark.parametrize(
+        "study_page",
+        [http_error(404), folder_page(f"{STUDIES_FOLDER}/phs999997", ["analyses/"])],
+    )
+    def test_a_study_without_a_release_gives_nothing(
+        self, study_page, pages, monkeypatch, tmp_path
+    ):
+        """A study whose page is not found, or lists no release, gives no release and no error."""
+        pages[dbgap_folders.STUDIES] = folder_page(
+            STUDIES_FOLDER, ["phs999997/", "phs999998/", "phs999999/"]
+        )
+        pages[f"{dbgap_folders.STUDIES}phs999997/"] = study_page
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        _, found, _ = dbgap.fetch_source(tmp_path, {"sources": []})
+        assert [source_entry["version"] for source_entry in found] == [DBGAP_RELEASE]
+
+    @pytest.mark.parametrize(
+        "failed_page",
+        [
+            f"{dbgap_folders.STUDIES}phs999999/",
+            DBGAP_RELEASE_URL,
+            DBGAP_RELEASE_URL + DBGAP_DICTIONARY_FILE,
+        ],
+    )
+    def test_a_failed_download_stops_the_fetch(
+        self, failed_page, pages, monkeypatch, tmp_path
+    ):
+        """A study page, a release page or a dictionary that fails to download, here with 500, stops the fetch and names the fix."""
+        pages[failed_page] = http_error(500)
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        with pytest.raises(RuntimeError, match="could not be downloaded.*Fetch again"):
+            dbgap.fetch_source(tmp_path, {"sources": []})
+
+    @pytest.mark.parametrize(
+        ("failed_page", "served_page", "message", "unkept_path"),
+        [
+            (
+                DBGAP_RELEASE_URL + DBGAP_DICTIONARY_FILE,
+                b'<?xml version="1.0"?><data_table id="pht999999.v1"><variable',
+                "not XML",
+                f"{DBGAP_RELEASE}/{DBGAP_DICTIONARY_FILE}",
+            ),
+            (
+                DBGAP_RELEASE_URL,
+                MAINTENANCE_PAGE,
+                "unexpected page",
+                f"{DBGAP_RELEASE}/listing.html",
+            ),
+        ],
+    )
+    def test_a_download_that_is_not_its_page_is_not_kept(
+        self,
+        failed_page,
+        served_page,
+        message,
+        unkept_path,
+        pages,
+        monkeypatch,
+        tmp_path,
+    ):
+        """A dictionary cut short, or a maintenance page, stops the fetch and is not kept.
+
+        So the next fetch asks for that page again, and reads it.
+        """
+        whole_pages = dict(pages)
+        pages[failed_page] = served_page
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(pages))
+        with pytest.raises(RuntimeError, match=message):
+            dbgap.fetch_source(tmp_path, {"sources": []})
+        assert not (tmp_path / unkept_path).exists()
+        monkeypatch.setattr(dbgap_folders, "downloaded", served(whole_pages))
+        _, _, counts = dbgap.fetch_source(tmp_path, {"sources": []})
+        assert counts["tables"] == 1
+
+
+def gwas_tsv(rows, header=tuple(gwas.COLUMNS)):
+    """A ``gwas-efo-trait-mappings.tsv`` of (trait, term label, term IRI, parent label, parent IRI) rows."""
+    lines = ["\t".join(header), *("\t".join(row) for row in rows)]
+    return ("\n".join(lines) + "\n").encode()
+
+
+KIDNEY_CANCER_ROWS = [
+    (
+        "Kidney cancer",
+        "kidney cancer",
+        f"{OBO}MONDO_9999904",
+        "Cancer",
+        f"{EFO}EFO_9999911",
+    ),
+    (
+        "Kidney cancer",
+        "renal carcinoma",
+        f"{EFO}EFO_9999905",
+        "Cancer",
+        f"{EFO}EFO_9999911",
+    ),
+    (
+        "Renal cell cancer",
+        "renal carcinoma",
+        f"{EFO}EFO_9999905",
+        "Cancer",
+        f"{EFO}EFO_9999911",
+    ),
+    (
+        "Clear cell renal cell carcinoma",
+        "renal carcinoma",
+        f"{EFO}EFO_9999905",
+        "Cancer",
+        f"{EFO}EFO_9999911",
+    ),
+]
+
+
+class TestGwas:
+    """The GWAS Catalog's trait mappings."""
+
+    def test_rows_get_their_terms_short_id_and_are_sorted_and_open(self, tmp_path):
+        """read_mappings names the columns, and takes each term's id from the end of its IRI.
+
+        It sorts the rows by trait and term id, and marks every row open.
+        """
+        path = tmp_path / "gwas-efo-trait-mappings.tsv"
+        path.write_bytes(
+            gwas_tsv(
+                [
+                    KIDNEY_CANCER_ROWS[1],
+                    (
+                        "Childhood onset asthma",
+                        "childhood onset asthma",
+                        f"{OBO}MONDO_9999907",
+                        "Other disease",
+                        f"{EFO}EFO_9999912",
+                    ),
+                ]
+            )
+        )
+        assert gwas.read_mappings(path).to_dict("records") == [
+            {
+                "trait": "Childhood onset asthma",
+                "term_label": "childhood onset asthma",
+                "term_id": "MONDO_9999907",
+                "term_iri": f"{OBO}MONDO_9999907",
+                "parent_label": "Other disease",
+                "parent_iri": f"{EFO}EFO_9999912",
+                "open": True,
+            },
+            {
+                "trait": "Kidney cancer",
+                "term_label": "renal carcinoma",
+                "term_id": "EFO_9999905",
+                "term_iri": f"{EFO}EFO_9999905",
+                "parent_label": "Cancer",
+                "parent_iri": f"{EFO}EFO_9999911",
+                "open": True,
+            },
+        ]
+
+    def test_a_quote_mark_is_text(self, tmp_path):
+        """A trait that begins with a quote mark keeps it."""
+        path = tmp_path / "gwas-efo-trait-mappings.tsv"
+        path.write_bytes(
+            gwas_tsv(
+                [
+                    (
+                        '"Sugar" intake',
+                        "sugar consumption measurement",
+                        f"{EFO}EFO_9999908",
+                        "Other measurement",
+                        f"{EFO}EFO_9999913",
+                    )
+                ]
+            )
+        )
+        assert gwas.read_mappings(path).trait.tolist() == ['"Sugar" intake']
+
+    def test_a_file_without_a_column_is_refused(self, tmp_path):
+        """A release file that lacks one of COLUMNS is refused, with the column named."""
+        path = tmp_path / "gwas-efo-trait-mappings.tsv"
+        path.write_bytes(
+            gwas_tsv(
+                [("Kidney cancer", "renal carcinoma", "Cancer", "")],
+                header=("Disease trait", "EFO term", "Parent term", "Parent URI"),
+            )
+        )
+        with pytest.raises(ValueError, match="has no column EFO URI"):
+            gwas.read_mappings(path)
+
+    def test_the_fetch_reads_the_release_that_the_manifest_pins(
+        self, monkeypatch, tmp_path
+    ):
+        """fetch_source reads the pinned date's folder in the archive, and keeps the file under its date.
+
+        It records the file's SHA-256, and counts its mappings, traits and
+        terms: 4 rows, of 3 traits ("Kidney cancer" twice), mapped to 2 terms.
+        """
+        url = (
+            "https://ftp.ebi.ac.uk/pub/databases/gwas/releases/2099/01/31/"
+            "gwas-efo-trait-mappings.tsv"
+        )
+        release_file = gwas_tsv(KIDNEY_CANCER_ROWS)
+        monkeypatch.setattr(gwas, "downloaded", served({url: release_file}))
+        manifest = {"sources": [{"name": gwas.RELEASE, "version": "2099-01-31"}]}
+        tables, found, counts = gwas.fetch_source(tmp_path, manifest)
+        assert (
+            tmp_path / "gwas-efo-trait-mappings-2099-01-31.tsv"
+        ).read_bytes() == release_file
+        assert found == [
+            {
+                "role": "release",
+                "name": gwas.RELEASE,
+                "location": url,
+                "version": "2099-01-31",
+                "sha256": hashlib.sha256(release_file).hexdigest(),
+                "license": gwas.LICENSE,
+                "citation": gwas.CITATION,
+            }
+        ]
+        assert (len(tables["mappings"]), counts) == (
+            4,
+            {"mappings": 4, "traits": 3, "terms": 2},
+        )
 
 
 class TestCommon:

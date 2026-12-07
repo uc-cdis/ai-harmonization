@@ -13,6 +13,8 @@ from embedding_model.pairs import (
     cde,
     cdisc,
     common,
+    dbgap,
+    gwas,
     loinc,
     ncit,
     nhanes,
@@ -1358,6 +1360,183 @@ class TestPhenx:
             "Yes",
             "Not applicable",
         ]
+
+
+class TestDbgap:
+    """dbGaP's variables, each around its description."""
+
+    @staticmethod
+    def tables(variable_rows, value_rows=()):
+        """The tables: (table, variable, name, description, type) rows of study phs999999.
+
+        Each value row is (table, variable, position, label).
+        """
+        table_ids, variable_ids, names, descriptions, types = zip(*variable_rows)
+        value_columns = list(zip(*value_rows)) or [[]] * 4
+        return {
+            "variables": table(
+                study=["phs999999"] * len(variable_rows),
+                table=list(table_ids),
+                variable=list(variable_ids),
+                name=list(names),
+                description=list(descriptions),
+                type=list(types),
+                open=[True] * len(variable_rows),
+            ),
+            "values": table(
+                study=["phs999999"] * len(value_rows),
+                table=list(value_columns[0]),
+                variable=list(value_columns[1]),
+                position=list(value_columns[2]),
+                label=list(value_columns[3]),
+            ),
+        }
+
+    def test_a_variable_is_an_item_around_its_description(self):
+        """The description is the canonical, the name a text with its study, the labels the values.
+
+        The labels keep the dictionary's order, from ``position``: Yes then
+        No, though the rows come in the other order.
+        """
+        tables = self.tables(
+            [
+                (
+                    "pht999999",
+                    "phv99999902",
+                    "CURSMK",
+                    "Current cigarette smoker",
+                    "string/encoded",
+                )
+            ],
+            [
+                ("pht999999", "phv99999902", 1, "No"),
+                ("pht999999", "phv99999902", 0, "Yes"),
+            ],
+        )
+        (item,) = dbgap.items(tables)
+        assert (item.id, item.canonical, item.type) == (
+            "phs999999:phv99999902",
+            "Current cigarette smoker",
+            "string/encoded",
+        )
+        assert item.lists == [("", ["Yes", "No"])]
+        assert item.texts == [Text("CURSMK", "variable name", study="phs999999")]
+
+    def test_a_variable_without_values_has_no_list(self):
+        """The item's type is the one that ``sources fetch`` read, ``string`` too. Without values, it has no list."""
+        tables = self.tables(
+            [("pht999999", "phv99999903", "SITE", "Clinic site of the visit", "string")]
+        )
+        (item,) = dbgap.items(tables)
+        assert (item.type, item.lists) == ("string", [])
+
+
+class TestGwas:
+    """The GWAS Catalog's terms, with the traits mapped to them."""
+
+    @staticmethod
+    def tables(rows):
+        """The tables: one ``mappings`` table of (trait, term label, term id) rows, every row open."""
+        traits, term_labels, term_ids = zip(*rows)
+        return {
+            "mappings": table(
+                trait=list(traits),
+                term_label=list(term_labels),
+                term_id=list(term_ids),
+                open=[True] * len(rows),
+            )
+        }
+
+    def test_a_term_holds_each_trait_mapped_to_it(self):
+        """Each trait mapped to a term is a text of that term, with the term type "reported trait".
+
+        The term's label is the canonical.
+        """
+        tables = self.tables(
+            [
+                (
+                    "LDL cholesterol levels",
+                    "low density lipoprotein cholesterol measurement",
+                    "EFO_9999901",
+                ),
+                (
+                    "Plasma LDL cholesterol",
+                    "low density lipoprotein cholesterol measurement",
+                    "EFO_9999901",
+                ),
+            ]
+        )
+        (term,) = gwas.items(tables)
+        assert (term.id, term.canonical) == (
+            "EFO_9999901",
+            "low density lipoprotein cholesterol measurement",
+        )
+        assert [(text.text, text.term_type) for text in term.texts] == [
+            ("LDL cholesterol levels", "reported trait"),
+            ("Plasma LDL cholesterol", "reported trait"),
+        ]
+
+    def test_a_trait_mapped_to_several_terms_is_a_text_of_each(self):
+        """A trait mapped to two terms is a text of both."""
+        tables = self.tables(
+            [
+                (
+                    "Blood pressure and heart rate",
+                    "systolic blood pressure",
+                    "EFO_9999902",
+                ),
+                ("Blood pressure and heart rate", "heart rate", "EFO_9999903"),
+            ]
+        )
+        assert [
+            (term.id, [text.text for text in term.texts]) for term in gwas.items(tables)
+        ] == [
+            ("EFO_9999902", ["Blood pressure and heart rate"]),
+            ("EFO_9999903", ["Blood pressure and heart rate"]),
+        ]
+
+    def test_a_trait_that_is_one_terms_label_is_a_text_of_its_other_term(self):
+        """A trait mapped to the term that it names and to a second term is a text of the second only.
+
+        "Kidney cancer" is mapped to "kidney cancer" and to "renal carcinoma".
+        The first row's term has no other trait, so it gives no item.
+        """
+        tables = self.tables(
+            [
+                ("Kidney cancer", "kidney cancer", "MONDO_9999904"),
+                ("Kidney cancer", "renal carcinoma", "EFO_9999905"),
+            ]
+        )
+        (term,) = gwas.items(tables)
+        assert (term.id, [text.text for text in term.texts]) == (
+            "EFO_9999905",
+            ["Kidney cancer"],
+        )
+
+    def test_a_row_with_an_empty_term_id_gives_no_item(self):
+        """A row with an empty term id gives no item. The other row still does."""
+        tables = self.tables(
+            [
+                ("Plasma LDL cholesterol", "low density lipoprotein cholesterol", ""),
+                (
+                    "LDL cholesterol levels",
+                    "low density lipoprotein cholesterol measurement",
+                    "EFO_9999901",
+                ),
+            ]
+        )
+        assert [term.id for term in gwas.items(tables)] == ["EFO_9999901"]
+
+    def test_a_trait_that_is_its_terms_label_adds_no_text(self):
+        """A trait that is its term's label gives no text. The term's other traits stay."""
+        tables = self.tables(
+            [
+                ("Body mass index", "body mass index", "EFO_9999906"),
+                ("BMI", "body mass index", "EFO_9999906"),
+            ]
+        )
+        (term,) = gwas.items(tables)
+        assert [text.text for text in term.texts] == ["BMI"]
 
 
 def fetched_nhanes(inputs, name="nhanes"):

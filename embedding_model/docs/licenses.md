@@ -28,12 +28,11 @@ You must build the GDC benchmark on your machine: see [GDC](#gdc).
 [UW-GAC/topmed-dcc-harmonized-phenotypes](https://github.com/UW-GAC/topmed-dcc-harmonized-phenotypes).
 
 **License:** The documentation repository states no license. The benchmark
-also reads [dbGaP](https://www.ncbi.nlm.nih.gov/gap/)'s variable summaries, for its source variables' texts. They
-state no license either, and NCBI's
-[website policies](https://www.ncbi.nlm.nih.gov/home/about/policies/) do not
-cover them.
+also reads dbGaP's variable summaries, for its source variables' texts. Their
+terms are in the [dbGaP](#dbgap) section of this document.
 
-**SPDX:** `NONE`, for both.
+**SPDX:** `NONE` for the documentation, and `LicenseRef-dbGaP-Open-Access`
+for the variable summaries.
 
 **Reference:**
 
@@ -145,14 +144,14 @@ longer loads. The license is now at the address in the table.
 > Vasilevsky, N. A., Toro, S., Matentzoglu, N., Flack, J. E., Mullen, K. R.,
 > Hegde, H., Gehrke, S., Whetzel, P. L., Shwetar, Y., Harris, N. L., Ngu, M.
 > S., Alyea, G. L., Kane, M. S., Roncaglia, P., Sid, E., Thaxton, C. L.,
-> Wood, V., Abraham, R. S., Achatz, M. I., et al. (2025). Mondo: integrating
+> Wood, V., Abraham, R. S., Achatz, M. I., et al. (2026). Mondo: integrating
 > disease terminology across communities. *Genetics*, *232*(4).
 > https://doi.org/10.1093/genetics/iyaf215
 
 > Gargano, M. A., Matentzoglu, N., Coleman, B., Addo-Lartey, E. B.,
 > Anagnostopoulos, A., Anderton, J., Avillach, P., Bagley, A. M., Bakštein,
 > E., Balhoff, J. P., Baynam, G., Bello, S. M., Berk, M., Bertram, H., Bishop,
-> S., Blau, H., Bodenstein, D. F., Botas, P., Boztug, K., et al. (2023). The
+> S., Blau, H., Bodenstein, D. F., Botas, P., Boztug, K., et al. (2024). The
 > Human Phenotype Ontology in 2024: phenotypes around the world. *Nucleic
 > Acids Research*, *52*(D1), D1333–D1346. https://doi.org/10.1093/nar/gkad1005
 
@@ -310,6 +309,55 @@ availability. Each protocol's `availability` says which, as
 > Get the Most From Your Measures. *American Journal of Epidemiology*,
 > *174*(3), 253–260. https://doi.org/10.1093/aje/kwr193
 
+### dbGaP
+
+**Website:** [ncbi.nlm.nih.gov/gap](https://www.ncbi.nlm.nih.gov/gap/).
+
+**License:** dbGaP releases the data dictionaries at its open-access level.
+"Summaries of studies and the contents of measured variables as well as
+original study document text are generally available to the public"
+([About dbGaP](https://www.ncbi.nlm.nih.gov/projects/gap/cgi-bin/about.html)).
+The dictionaries state no license of their own. NLM asks for the
+acknowledgement "Source: National Library of Medicine"
+([NLM's web policies](https://www.nlm.nih.gov/web_policies.html)).
+
+**SPDX:** `LicenseRef-dbGaP-Open-Access`.
+
+**References:**
+
+> Tryka, K. A., Hao, L., Sturcke, A., Jin, Y., Wang, Z. Y., Ziyabari, L., Lee,
+> M., Popova, N., Sharopova, N., Kimura, M., & Feolo, M. (2014). NCBI’s
+> Database of Genotypes and Phenotypes: dbGaP. *Nucleic Acids Research*,
+> *42*(D1), D975–D979. https://doi.org/10.1093/nar/gkt1211
+
+> Mailman, M. D., Feolo, M., Jin, Y., Kimura, M., Tryka, K., Bagoutdinov, R.,
+> Hao, L., Kiang, A., Paschall, J., Phan, L., Popova, N., Pretel, S., Ziyabari,
+> L., Lee, M., Shao, Y., Wang, Z. Y., Sirotkin, K., Ward, M., Kholodov, M., et
+> al. (2007). The NCBI dbGaP database of genotypes and phenotypes. *Nature
+> Genetics*, *39*(10), 1181–1186. https://doi.org/10.1038/ng1007-1181
+
+### GWAS Catalog
+
+**Website:** [ebi.ac.uk/gwas](https://www.ebi.ac.uk/gwas/).
+
+**License:** the GWAS Catalog's contents are available under the
+[Terms of Use for EMBL-EBI Services](https://www.ebi.ac.uk/about/terms-of-use)
+([About](https://www.ebi.ac.uk/gwas/docs/about)). EMBL-EBI "places no
+additional restrictions on the use or redistribution of the data available
+via its Data Resources and Tools other than those provided by the original
+data owners".
+
+**SPDX:** `LicenseRef-EMBL-EBI-Terms-of-Use`.
+
+**Reference:**
+
+> Cerezo, M., Sollis, E., Ji, Y., Lewis, E., Abid, A., Bircan, K., Hall, P.,
+> Hayhurst, J., John, S., Mosaku, A., Ramachandran, S., Foreman, A., Ibrahim,
+> A., McLaughlin, J., Pendlington, Z., Stefancsik, R., Lambert, S. A.,
+> McMahon, A., Morales, J., et al. (2025). The NHGRI-EBI GWAS Catalog:
+> Standards for reusability, sustainability and diversity. *Nucleic Acids
+> Research*, *53*(D1), D998–D1005. https://doi.org/10.1093/nar/gkae1070
+
 ## Restricted items
 
 Some sources also mark single items as restricted, in a field of their own.
@@ -324,9 +372,10 @@ the item is not open. The fetch prints the value, so that you can review it.
 
 | source | restriction field | open when |
 |---|---|---|
-| [NCIt](sources.md#ncit), [ontologies](sources.md#ontologies), [CDISC](sources.md#cdisc) | none per item | always: the source's license covers every item |
+| [NCIt](sources.md#ncit), [ontologies](sources.md#ontologies), [CDISC](sources.md#cdisc), [GWAS Catalog](sources.md#gwas-catalog) | none per item | always: the source's license covers every item |
 | [LOINC](sources.md#loinc) | `EXTERNAL_COPYRIGHT_NOTICE`, and a form row's `AdditionalCopyright` | two things hold. First, the code has no notice of its own. Second, it sits in at least one open panel, or in no panel. A panel is closed when it or its code has a notice, or when a panel that it sits in is closed. A notice marks third-party content. |
 | [NIH CDE](sources.md#nih-cde) | `copyrightStatus`, `noRenderAllowed` | `copyrightStatus` is "Public domain, free to use", and `noRenderAllowed` is false. Without `noRenderAllowed`, it is closed. |
 | [caDSR](sources.md#cadsr) | its reference documents | each is of a known kind, other than a "Proprietary Measure Permission". A kind that the fetch has not seen before closes the element. |
 | [NHANES](sources.md#nhanes) | "Use Constraints", per data file | it is "None" or "RDC Only". "RDC Only" restricts access to the data, not the documentation read here. |
 | [PhenX](sources.md#phenx) | the protocol's availability | it is "Available". A variable whose protocol is not in the PhenX `protocols` table, for example one of the COVID-19 library's, has none, so it is closed. |
+| [dbGaP](sources.md#dbgap) | none per item | always: its public data dictionaries mark no item as restricted |

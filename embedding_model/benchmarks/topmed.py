@@ -257,8 +257,8 @@ def resolve_components(references, downloads):
                 "name": f"dbGaP variable summaries, {release_folder}",
                 "location": dbgap.release_url(release_folder),
                 "version": release_folder,
-                "license": "NONE",
-                "citation": "embedding_model/docs/licenses.md#topmed",
+                "license": "LicenseRef-dbGaP-Open-Access",
+                "citation": "embedding_model/docs/licenses.md#dbgap",
             }
         )
     return variables, sources

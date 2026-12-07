@@ -28,12 +28,11 @@ You must build the GDC benchmark on your machine: see [GDC](#gdc).
 [UW-GAC/topmed-dcc-harmonized-phenotypes](https://github.com/UW-GAC/topmed-dcc-harmonized-phenotypes).
 
 **License:** The documentation repository states no license. The benchmark
-also reads [dbGaP](https://www.ncbi.nlm.nih.gov/gap/)'s variable summaries, for its source variables' texts. They
-state no license either, and NCBI's
-[website policies](https://www.ncbi.nlm.nih.gov/home/about/policies/) do not
-cover them.
+also reads dbGaP's variable summaries, for its source variables' texts. Their
+terms are in the [dbGaP](#dbgap) section of this document.
 
-**SPDX:** `NONE`, for both.
+**SPDX:** `NONE` for the documentation, and `LicenseRef-dbGaP-Open-Access`
+for the variable summaries.
 
 **Reference:**
 

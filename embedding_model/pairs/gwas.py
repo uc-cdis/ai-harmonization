@@ -1,10 +1,10 @@
-"""The GWAS Catalog: each ontology term, around its label, with the traits mapped to it.
+"""The GWAS Catalog: each ontology term, with its label as the canonical.
 
-A reported trait names its term in the study's own words, for example "Plasma
-LDL cholesterol levels" for "low density lipoprotein cholesterol
-measurement". A trait mapped to several terms is a text of each, as an
-ambiguous name is in every other source. A trait that is its term's label
-adds no other text, so ``items`` drops it.
+The source side holds the reported traits mapped to the term. A reported trait
+names its term in the study's own words, for example "Plasma LDL cholesterol
+levels" for "low density lipoprotein cholesterol measurement". A trait mapped
+to several terms is a text of each. A trait that is its term's label adds no
+other text, so ``items`` drops it.
 """
 
 from embedding_model.pairs.common import Item, Text, clean, text_key

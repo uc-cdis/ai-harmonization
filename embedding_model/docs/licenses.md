@@ -145,14 +145,14 @@ longer loads. The license is now at the address in the table.
 > Vasilevsky, N. A., Toro, S., Matentzoglu, N., Flack, J. E., Mullen, K. R.,
 > Hegde, H., Gehrke, S., Whetzel, P. L., Shwetar, Y., Harris, N. L., Ngu, M.
 > S., Alyea, G. L., Kane, M. S., Roncaglia, P., Sid, E., Thaxton, C. L.,
-> Wood, V., Abraham, R. S., Achatz, M. I., et al. (2025). Mondo: integrating
+> Wood, V., Abraham, R. S., Achatz, M. I., et al. (2026). Mondo: integrating
 > disease terminology across communities. *Genetics*, *232*(4).
 > https://doi.org/10.1093/genetics/iyaf215
 
 > Gargano, M. A., Matentzoglu, N., Coleman, B., Addo-Lartey, E. B.,
 > Anagnostopoulos, A., Anderton, J., Avillach, P., Bagley, A. M., Bakštein,
 > E., Balhoff, J. P., Baynam, G., Bello, S. M., Berk, M., Bertram, H., Bishop,
-> S., Blau, H., Bodenstein, D. F., Botas, P., Boztug, K., et al. (2023). The
+> S., Blau, H., Bodenstein, D. F., Botas, P., Boztug, K., et al. (2024). The
 > Human Phenotype Ontology in 2024: phenotypes around the world. *Nucleic
 > Acids Research*, *52*(D1), D1333–D1346. https://doi.org/10.1093/nar/gkad1005
 
@@ -355,7 +355,7 @@ data owners".
 > Cerezo, M., Sollis, E., Ji, Y., Lewis, E., Abid, A., Bircan, K., Hall, P.,
 > Hayhurst, J., John, S., Mosaku, A., Ramachandran, S., Foreman, A., Ibrahim,
 > A., McLaughlin, J., Pendlington, Z., Stefancsik, R., Lambert, S. A.,
-> McMahon, A., Morales, J., et al. (2024). The NHGRI-EBI GWAS Catalog:
+> McMahon, A., Morales, J., et al. (2025). The NHGRI-EBI GWAS Catalog:
 > Standards for reusability, sustainability and diversity. *Nucleic Acids
 > Research*, *53*(D1), D998–D1005. https://doi.org/10.1093/nar/gkae1070
 

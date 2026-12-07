@@ -13,6 +13,7 @@ from embedding_model.pairs import (
     cde,
     cdisc,
     common,
+    dbgap,
     gwas,
     loinc,
     ncit,
@@ -1359,6 +1360,75 @@ class TestPhenx:
             "Yes",
             "Not applicable",
         ]
+
+
+class TestDbgap:
+    """dbGaP's variables, each around its description."""
+
+    @staticmethod
+    def tables(variable_rows, value_rows=()):
+        """The tables: (table, variable, name, description, type) rows of study phs999999.
+
+        Each value row is (table, variable, position, label).
+        """
+        table_ids, variable_ids, names, descriptions, types = zip(*variable_rows)
+        value_columns = list(zip(*value_rows)) or [[]] * 4
+        return {
+            "variables": table(
+                study=["phs999999"] * len(variable_rows),
+                table=list(table_ids),
+                variable=list(variable_ids),
+                name=list(names),
+                description=list(descriptions),
+                type=list(types),
+                open=[True] * len(variable_rows),
+            ),
+            "values": table(
+                study=["phs999999"] * len(value_rows),
+                table=list(value_columns[0]),
+                variable=list(value_columns[1]),
+                position=list(value_columns[2]),
+                label=list(value_columns[3]),
+            ),
+        }
+
+    def test_a_variable_is_an_item_around_its_description(self):
+        """The description is the canonical, the name a text with its study, the labels the values.
+
+        The labels keep the dictionary's order, from ``position``: Yes then
+        No, though the rows come in the other order.
+        """
+        tables = self.tables(
+            [
+                (
+                    "pht999999",
+                    "phv99999902",
+                    "CURSMK",
+                    "Current cigarette smoker",
+                    "string/encoded",
+                )
+            ],
+            [
+                ("pht999999", "phv99999902", 1, "No"),
+                ("pht999999", "phv99999902", 0, "Yes"),
+            ],
+        )
+        (item,) = dbgap.items(tables)
+        assert (item.id, item.canonical, item.type) == (
+            "phs999999:phv99999902",
+            "Current cigarette smoker",
+            "string/encoded",
+        )
+        assert item.lists == [("", ["Yes", "No"])]
+        assert item.texts == [Text("CURSMK", "variable name", study="phs999999")]
+
+    def test_a_variable_without_values_has_no_list(self):
+        """The item's type is the one that ``sources fetch`` read, ``string`` too. Without values, it has no list."""
+        tables = self.tables(
+            [("pht999999", "phv99999903", "SITE", "Clinic site of the visit", "string")]
+        )
+        (item,) = dbgap.items(tables)
+        assert (item.type, item.lists) == ("string", [])
 
 
 class TestGwas:

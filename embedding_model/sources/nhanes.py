@@ -19,7 +19,12 @@ import pandas as pd
 from bs4 import BeautifulSoup
 
 from embedding_model.download import downloaded, keep, modified
-from embedding_model.sources.common import open_count, open_where
+from embedding_model.sources.common import (
+    not_found,
+    open_count,
+    open_where,
+    stop_error,
+)
 from embedding_model.manifests import SERVICE, sha256
 
 VARIABLE_LIST = (
@@ -184,15 +189,9 @@ def page(url, path, marker):
     def check(file_bytes):
         """Raise unless the page holds its marker."""
         if marker not in file_bytes:
-            raise ValueError(f"{url} answered with another page. Nothing was kept")
+            raise ValueError(f"{url} returned an unexpected page. Nothing was kept")
 
     return downloaded(url, path, check=check).read_bytes()
-
-
-def not_found(error):
-    """Whether a download failed because the server has no such page (404)."""
-    response = getattr(error, "response", None)
-    return response is not None and response.status_code == 404
 
 
 def add_open(codebook, variables):
@@ -317,10 +316,7 @@ def fetch_source(downloads, manifest):
             # The pages not found so far are listed, with those known before,
             # so the next fetch does not ask for them again.
             keep_not_found(listed, known | set(missing))
-            raise RuntimeError(
-                f"the codebook page {url} could not be downloaded ({error})."
-                " Fetch again. The next fetch does not ask for the kept pages again."
-            ) from error
+            raise stop_error(f"the codebook page {url}", error) from error
         read.append(path)
         digest.update(f"{codebook_name}:".encode() + hashlib.sha256(text).digest())
         codebook_rows, labels = read_codebook(text)

@@ -58,7 +58,7 @@ pairs/<source>/
 | `term_type` | what the anchor's text is in its source, for example a synonym type or a field such as `short name`. It is `canonical` when the anchor is a canonical, and `description` when the anchor is a description of the item other than its first. |
 | `term_group` | `expansion` when the anchor is a short form or a code, for example `BMI`, and `paraphrase` when it is words or a question |
 | `status` | `current`, `retired` or `draft`: the status of the item that the anchor's text comes from |
-| `study` | the [dbGaP](https://www.ncbi.nlm.nih.gov/gap/) studies that the anchor's text comes from, joined by `\|`. Only PhenX's pairs fill it. |
+| `study` | the [dbGaP](https://www.ncbi.nlm.nih.gov/gap/) studies that the anchor's text comes from, joined by `\|`. Only PhenX's and dbGaP's pairs fill it. |
 | `value_list` | the name of the positive's value list, where a source names its lists |
 | `anchor_name`, `anchor_type`, `anchor_description`, `anchor_values` | the fields that `pairs prepare` writes the anchor's text from |
 | `positive_name`, `positive_type`, `positive_description`, `positive_values` | the fields that `pairs prepare` writes the positive's text from |
@@ -112,4 +112,5 @@ canonical.
 | [caDSR](sources.md#cadsr) | the long name | the short name, alternate names, question texts | the definition | the value meanings, or else the values |
 | [NHANES](sources.md#nhanes) | the codebook's English Text, or else the SAS label, or else the variable list's description | the variable's name, its SAS label and its variable list description | none | the value labels |
 | [PhenX](sources.md#phenx) | the variable's description | the variable's name, and mapped dbGaP variables | none | the value labels |
+| [dbGaP](sources.md#dbgap) | the variable's description | the variable's name and its study's accession | none | the labels of its coded values |
 | [GWAS Catalog](sources.md#gwas-catalog) | the term's label | each trait mapped to that term, unless it is the label | none | none |

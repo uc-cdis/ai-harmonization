@@ -29,6 +29,7 @@ from embedding_model.sources import (
     cadsr,
     cde,
     cdisc,
+    dbgap,
     gwas,
     loinc,
     ncit,
@@ -47,6 +48,7 @@ FETCHERS = {
     "cadsr": cadsr,
     "nhanes": nhanes,
     "phenx": phenx,
+    "dbgap": dbgap,
     "gwas": gwas,
 }
 

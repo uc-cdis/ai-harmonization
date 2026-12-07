@@ -30,10 +30,10 @@ import re
 import tarfile
 from pathlib import Path
 
-from ai_harmonization.dbgap import map_dbgap_type, parse_dbgap_table
+from ai_harmonization.dbgap import map_dbgap_type
 from ai_harmonization.formatters import VALUE_SEPARATOR
-from embedding_model import manifests
-from embedding_model.download import cached, downloaded, github_archive
+from embedding_model import dbgap, manifests
+from embedding_model.download import github_archive
 from embedding_model.manifests import sha256
 
 # The manifest source that pins the documentation, by its commit.
@@ -52,7 +52,6 @@ CORRECTION_USES = (
     "computes the age",
 )
 DOCUMENTATION_FOLDER = "harmonized-variable-documentation"
-DBGAP = "https://ftp.ncbi.nlm.nih.gov/dbgap/studies"
 REFERENCE = re.compile(r"(phs\d+)\.v(\d+)\.(pht\d+)\.v(\d+)\.(phv\d+)")
 # "age" as a word, so "Age at exam 1" counts and "Tumor stage" does not.
 AGE_IN_DESCRIPTION = re.compile(r"(?i)\bage\b")
@@ -165,9 +164,9 @@ def cited_variables(dictionary, report, study, wanted):
     """The cited variables of one dbGaP table, as mapping rows.
 
     The documentation names each component variable only by accession, so the
-    variable's text comes from the table that holds it. ``parse_dbgap_table``
-    reads the table, as it reads any study's table. cited_variables keeps only
-    the cited variables, each as a mapping row still without its target.
+    variable's text comes from the table that holds it, as
+    ``dbgap.table_variables`` reads it. cited_variables keeps only the cited
+    variables, each as a mapping row still without its target.
     resolve_components calls this once per cited table.
 
     Args:
@@ -182,22 +181,19 @@ def cited_variables(dictionary, report, study, wanted):
         dict[str, dict]: Each cited variable that the table has, by phv
             accession, keyed by MAPPING_COLUMNS without ``expected_target``.
     """
-    table_id, model = parse_dbgap_table(
-        str(dictionary), str(report) if report else None
-    )
+    table_id, parsed_variables = dbgap.table_variables(dictionary, report)
     variables = {}
-    for variable in model.nodes[0].properties:
-        accession = (variable.additional_metadata or {}).get("variable_id") or ""
-        phv = accession.split(".")[0]
+    for variable in parsed_variables:
+        phv = variable["accession"].split(".")[0]
         if phv in wanted:
             variables[phv] = {
                 "source_study_id": study,
                 "source_table_id": table_id,
-                "source_variable_id": accession,
-                "source_variable_name": variable.name,
-                "source_type": variable.type or "",
-                "source_description": variable.description or "",
-                "source_values": VALUE_SEPARATOR.join(variable.values or []),
+                "source_variable_id": variable["accession"],
+                "source_variable_name": variable["name"],
+                "source_type": variable["type"] or "",
+                "source_description": variable["description"] or "",
+                "source_values": VALUE_SEPARATOR.join(variable["values"]),
             }
     return variables
 
@@ -206,17 +202,8 @@ def resolve_components(references, downloads):
     """Find every component variable in the dbGaP release that its reference cites.
 
     resolve_components downloads only the tables that the references name,
-    each with its data dictionary and variable report. To find them, it reads
-    two of dbGaP's folder listings:
-
-    - the study's listing, for the folder of the release cited. A reference
-      gives ``phs999999.v1``, and the folder is ``phs999999.v1.p1``.
-    - that release's listing, for the names of its files
-
-    A published release never changes, so resolve_components downloads its
-    listing once and keeps it like any file. The study's listing gains a
-    folder with each new release. So resolve_components downloads the study's
-    listing again when the release cited is missing from the kept copy.
+    each with its data dictionary and variable report, through
+    ``embedding_model.dbgap``, which keeps every page.
 
     Args:
         references (set[tuple]): (phs, release, pht, table version, phv).
@@ -234,57 +221,42 @@ def resolve_components(references, downloads):
     tables = {}
     for phs, release, pht, table_version, phv in references:
         tables.setdefault((phs, release), {}).setdefault(
-            (pht, table_version), set()
+            f"{pht}.v{table_version}", set()
         ).add(phv)
 
     variables, sources = {}, []
     for (phs, release), cited in sorted(tables.items()):
-        listing_path = downloads / phs / "listing.html"
-        folders = []
-        for attempt in ("kept", "fetched"):
-            if attempt == "fetched":
-                listing_path.unlink(missing_ok=True)
-            listing = cached(f"{DBGAP}/{phs}/", listing_path).decode("utf-8")
-            folders = sorted(set(re.findall(rf"{phs}\.v{release}\.p\d+", listing)))
-            if folders:
-                break
-        if not folders:
+        release_folders = [
+            release_folder
+            for release_folder in dbgap.releases(phs, downloads)
+            if release_folder.startswith(f"{phs}.v{release}.")
+        ]
+        if not release_folders:
             raise LookupError(f"{phs} release v{release} is not on dbGaP")
-        folder = folders[-1]
-        url = f"{DBGAP}/{phs}/{folder}/pheno_variable_summaries/"
-        names = re.findall(
-            r'href="([^"]+\.xml)"',
-            cached(url, downloads / folder / "listing.html").decode("utf-8"),
-        )
-        for (pht, table_version), phvs in sorted(cited.items()):
-            # Older releases date their files: `...data_dict_2011_02_07.xml`.
-            prefix = f"{phs}.v{release}.{pht}.v{table_version}."
-            files = {
-                kind: next(
-                    (n for n in names if n.startswith(prefix) and kind in n), None
+        release_folder = release_folders[-1]
+        release_files = dbgap.release_tables(release_folder, downloads)
+        for table, phvs in sorted(cited.items()):
+            file_names = release_files.get(table, {})
+            if "data_dict" not in file_names:
+                raise LookupError(
+                    f"{release_folder} has no data dictionary for {table}"
                 )
-                for kind in ("data_dict", "var_report")
-            }
-            if files["data_dict"] is None:
-                raise LookupError(f"{folder} has no data dictionary for {pht}")
-            paths = {}
-            for kind, name in files.items():
-                if name:
-                    paths[kind] = downloads / folder / name
-                    downloaded(url + name, paths[kind])
-            table = cited_variables(
-                paths["data_dict"], paths.get("var_report"), phs, phvs
+            dictionary, report = dbgap.table_files(
+                release_folder, file_names, downloads
             )
-            missing = phvs - set(table)
+            table_variables = cited_variables(dictionary, report, phs, phvs)
+            missing = phvs - set(table_variables)
             if missing:
-                raise LookupError(f"{folder} {pht} lacks {sorted(missing)}")
-            variables.update({(phs, release, phv): row for phv, row in table.items()})
+                raise LookupError(f"{release_folder} {table} lacks {sorted(missing)}")
+            variables.update(
+                {(phs, release, phv): row for phv, row in table_variables.items()}
+            )
         sources.append(
             {
                 "role": "source text",
-                "name": f"dbGaP variable summaries, {folder}",
-                "location": url,
-                "version": folder,
+                "name": f"dbGaP variable summaries, {release_folder}",
+                "location": dbgap.release_url(release_folder),
+                "version": release_folder,
                 "license": "NONE",
                 "citation": "embedding_model/docs/licenses.md#topmed",
             }

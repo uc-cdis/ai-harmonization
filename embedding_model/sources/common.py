@@ -1,8 +1,11 @@
-"""What the source readers share: a field's new values, and whether an item is open.
+"""What the source readers share.
 
 ``report_new`` prints the values of a field that a reader does not know yet.
 ``open_where`` says which items a restriction field allows to be used.
 ``open_count`` says how many items a fetch read, and how many are open.
+``not_found`` says whether a download failed because the server has no such
+page.
+``stop_error`` is the error that stops a fetch whose pages are kept.
 """
 
 
@@ -55,4 +58,27 @@ def open_count(is_open, noun):
     return (
         f"{len(is_open):,} {noun}: {opened:,} open,"
         f" {len(is_open) - opened:,} not open"
+    )
+
+
+def not_found(error):
+    """Whether a download failed because the server has no such page (404)."""
+    response = getattr(error, "response", None)
+    return response is not None and response.status_code == 404
+
+
+def stop_error(page_shown, error):
+    """The error that stops a fetch when a page cannot be downloaded, for a source that keeps its pages.
+
+    Args:
+        page_shown (str): What could not be downloaded, for the message, for
+            example ``the codebook page <url>``.
+        error (Exception): Why.
+
+    Returns:
+        RuntimeError: The error to raise.
+    """
+    return RuntimeError(
+        f"{page_shown} could not be downloaded ({error})."
+        " Fetch again. The next fetch does not ask for the kept pages again."
     )

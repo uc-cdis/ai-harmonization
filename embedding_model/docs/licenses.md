@@ -310,6 +310,33 @@ availability. Each protocol's `availability` says which, as
 > Get the Most From Your Measures. *American Journal of Epidemiology*,
 > *174*(3), 253–260. https://doi.org/10.1093/aje/kwr193
 
+### dbGaP
+
+**Website:** [ncbi.nlm.nih.gov/gap](https://www.ncbi.nlm.nih.gov/gap/).
+
+**License:** dbGaP releases the data dictionaries at its open-access level.
+"Summaries of studies and the contents of measured variables as well as
+original study document text are generally available to the public"
+([About dbGaP](https://www.ncbi.nlm.nih.gov/projects/gap/cgi-bin/about.html)).
+The dictionaries state no license of their own. NLM asks for the
+acknowledgement "Source: National Library of Medicine"
+([NLM's web policies](https://www.nlm.nih.gov/web_policies.html)).
+
+**SPDX:** `LicenseRef-dbGaP-Open-Access`.
+
+**References:**
+
+> Tryka, K. A., Hao, L., Sturcke, A., Jin, Y., Wang, Z. Y., Ziyabari, L., Lee,
+> M., Popova, N., Sharopova, N., Kimura, M., & Feolo, M. (2014). NCBI’s
+> Database of Genotypes and Phenotypes: dbGaP. *Nucleic Acids Research*,
+> *42*(D1), D975–D979. https://doi.org/10.1093/nar/gkt1211
+
+> Mailman, M. D., Feolo, M., Jin, Y., Kimura, M., Tryka, K., Bagoutdinov, R.,
+> Hao, L., Kiang, A., Paschall, J., Phan, L., Popova, N., Pretel, S., Ziyabari,
+> L., Lee, M., Shao, Y., Wang, Z. Y., Sirotkin, K., Ward, M., Kholodov, M., et
+> al. (2007). The NCBI dbGaP database of genotypes and phenotypes. *Nature
+> Genetics*, *39*(10), 1181–1186. https://doi.org/10.1038/ng1007-1181
+
 ### GWAS Catalog
 
 **Website:** [ebi.ac.uk/gwas](https://www.ebi.ac.uk/gwas/).
@@ -352,3 +379,4 @@ the item is not open. The fetch prints the value, so that you can review it.
 | [caDSR](sources.md#cadsr) | its reference documents | each is of a known kind, other than a "Proprietary Measure Permission". A kind that the fetch has not seen before closes the element. |
 | [NHANES](sources.md#nhanes) | "Use Constraints", per data file | it is "None" or "RDC Only". "RDC Only" restricts access to the data, not the documentation read here. |
 | [PhenX](sources.md#phenx) | the protocol's availability | it is "Available". A variable whose protocol is not in the PhenX `protocols` table, for example one of the COVID-19 library's, has none, so it is closed. |
+| [dbGaP](sources.md#dbgap) | none per item | always: its public data dictionaries mark no item as restricted |

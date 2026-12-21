@@ -437,122 +437,94 @@ class TestFromGdcModel:
 
 
 class TestFromGen3Model:
-    """from_gen3_model: which entries are nodes, how a link reads, and that each other property reads as in from_gdc_model."""
+    """from_gen3_model: which entries are nodes, which fields are properties, where a link goes, and where each property's type, description and values come from."""
+
+    # A link's property, short: the reader leaves it out by its name in the
+    # node's links, and does not read what it holds.
+    LINK_PROPERTY = {"anyOf": [{"type": "array"}, {"type": "object"}]}
 
     DICTIONARY = {
-        "_terms": {"race": {"description": "Self-reported race."}},
+        "_terms": {"image_quality": {"description": "Quality of the image."}},
         "metaschema": {"properties": {"links": {"type": "array"}}},
         "root": {
             "description": "The root of the dictionary.",
             "properties": {"schema_version": {"type": "string"}},
         },
-        "demographic": {
-            "description": "Demographic data.",
+        "imaging_file": {
+            "description": "An image of a study participant or a sample.",
+            "systemProperties": ["id", "state"],
             "properties": {
-                "race": {
-                    "type": ["string", "null"],
-                    "term": {"description": "Self-reported race."},
-                    "enum": ["Asian", "White"],
-                },
-                "age_at_index": {
-                    "description": "Age at index.",
-                    "oneOf": [{"type": "integer"}, {"type": "null"}],
-                },
+                "type": {"enum": ["imaging_file"]},
+                "id": {"type": "string"},
                 "state": {
                     "oneOf": [
                         {"enum": ["uploaded", "validated"]},
                         {"enum": ["released"]},
                     ]
                 },
-                "subjects": {
-                    "anyOf": [
-                        {
-                            "type": "array",
-                            "items": {
-                                "properties": {
-                                    "id": {
-                                        "type": "string",
-                                        "term": {
-                                            "description": "A 128-bit identifier."
-                                        },
-                                    },
-                                    "submitter_id": {
-                                        "oneOf": [{"type": "string"}, {"type": "null"}]
-                                    },
-                                }
-                            },
-                        }
-                    ]
+                "image_quality": {
+                    "enum": [
+                        "Good image quality",
+                        "Poor image quality",
+                        "Not Reported",
+                    ],
+                    "term": {"description": "Quality of the image."},
                 },
+                "core_metadata_collections": LINK_PROPERTY,
+                "subjects": LINK_PROPERTY,
+                "samples": LINK_PROPERTY,
             },
+            "links": [
+                {
+                    "name": "core_metadata_collections",
+                    "target_type": "core_metadata_collection",
+                },
+                {
+                    "exclusive": True,
+                    "required": True,
+                    "subgroup": [
+                        {"name": "subjects", "target_type": "subject"},
+                        {"name": "samples", "target_type": "sample"},
+                    ],
+                },
+            ],
         },
     }
 
-    def properties(self):
-        """The demographic node's properties, by name."""
-        model = SimpleDataModel.from_gen3_model(json.dumps(self.DICTIONARY))
-        (node,) = model.nodes
-        return {p.name: p for p in node.properties}
+    def read_node(self):
+        """imaging_file, as from_gen3_model reads it from DICTIONARY."""
+        (node,) = SimpleDataModel.from_gen3_model(json.dumps(self.DICTIONARY)).nodes
+        return node
 
     def test_shared_sections_metaschema_and_root_give_no_nodes(self):
-        """Only demographic is a node: _terms, metaschema and root are not."""
+        """Only imaging_file is a node: _terms, metaschema and root are not."""
         model = SimpleDataModel.from_gen3_model(json.dumps(self.DICTIONARY))
-        assert [node.name for node in model.nodes] == ["demographic"]
+        assert [node.name for node in model.nodes] == ["imaging_file"]
 
-    def test_a_link_becomes_the_linked_nodes_id_and_submitter_id(self):
-        """subjects becomes subject.id and subject.submitter_id, each with its own fields."""
-        props = self.properties()
-        assert list(props) == [
-            "race",
-            "age_at_index",
-            "state",
-            "subject.id",
-            "subject.submitter_id",
+    def test_links_system_properties_and_type_give_no_property(self):
+        """The three links, the systemProperties id and state, and type give no property: only image_quality stays."""
+        assert [p.name for p in self.read_node().properties] == ["image_quality"]
+
+    def test_each_link_goes_to_links_alone_or_in_a_subgroup(self):
+        """The link alone and the two links of the subgroup go to links, in the order listed."""
+        assert self.read_node().links == [
+            "core_metadata_collections",
+            "subjects",
+            "samples",
         ]
-        assert props["subject.id"].description == "A 128-bit identifier."
-        assert props["subject.submitter_id"].type == "string"
 
-    def test_a_link_ending_in_ies_becomes_its_singular(self):
-        """A link named studies becomes study.id, as subjects becomes subject.id."""
-        dictionary = {
-            "subject": {
-                "description": "A study participant.",
-                "properties": {
-                    "studies": {
-                        "anyOf": [
-                            {
-                                "type": "array",
-                                "items": {"properties": {"id": {"type": "string"}}},
-                            }
-                        ]
-                    }
-                },
-            }
-        }
-        (node,) = SimpleDataModel.from_gen3_model(json.dumps(dictionary)).nodes
-        assert [p.name for p in node.properties] == ["study.id"]
-
-    def test_types_and_values_come_from_where_the_dictionary_keeps_them(self):
-        """An enum gives its values. A oneOf gives a type, or the values of all its enums."""
-        props = self.properties()
-        assert props["race"].values == ["Asian", "White"]
-        assert props["age_at_index"].type == "integer"
-        assert (props["state"].type, props["state"].values) == (
+    def test_type_values_and_description_come_from_where_the_dictionary_keeps_them(
+        self,
+    ):
+        """An enum gives the type and the values, and the term gives the description that the property lacks."""
+        properties = {p.name: p for p in self.read_node().properties}
+        image_quality = properties["image_quality"]
+        assert (
+            image_quality.type,
+            image_quality.values,
+            image_quality.description,
+        ) == (
             "enum",
-            ["uploaded", "validated", "released"],
+            ["Good image quality", "Poor image quality", "Not Reported"],
+            "Quality of the image.",
         )
-
-    def test_a_property_has_the_fields_that_from_gdc_model_gives(self):
-        """Each property that is not a link has the same type, description and values in both readers."""
-        gen3_props = self.properties()
-        nodes = {
-            n.name: n for n in SimpleDataModel.from_gdc_model(self.DICTIONARY).nodes
-        }
-        gdc_props = {p.name: p for p in nodes["demographic"].properties}
-        for name in ("race", "age_at_index", "state"):
-            gen3_prop, gdc_prop = gen3_props[name], gdc_props[name]
-            assert (gen3_prop.type, gen3_prop.description, gen3_prop.values) == (
-                gdc_prop.type,
-                gdc_prop.description,
-                gdc_prop.values,
-            )

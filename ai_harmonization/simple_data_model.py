@@ -99,7 +99,11 @@ class SimpleDataModel(BaseModel):
     @staticmethod
     def from_gen3_model(input_json: str, ignore_properties_with_endings=None):
         """
-        Converts a Gen3 DD JSON model to a standard format
+        Converts a Gen3 data dictionary to a standard format.
+
+        Reads the dictionary that a commons serves at
+        ``/api/v0/submission/_dictionary/_all``. A node's links,
+        ``systemProperties`` and ``type`` do not become properties.
         """
         ignore_properties_with_endings = ignore_properties_with_endings or []
 
@@ -116,6 +120,17 @@ class SimpleDataModel(BaseModel):
             ]:
                 continue
 
+            links = [
+                link_info["name"]
+                for link_or_subgroup in node_info.get("links", [])
+                for link_info in link_or_subgroup.get("subgroup", [link_or_subgroup])
+            ]
+            ignore_properties_with_names = {
+                *links,
+                *node_info.get("systemProperties", []),
+                "type",
+            }
+
             # Convert each property in the gen3_model to our Property model
             properties = []
             for property_name, property_info in node_info.get("properties", {}).items():
@@ -123,89 +138,32 @@ class SimpleDataModel(BaseModel):
                 for ending in ignore_properties_with_endings:
                     if property_name.strip().endswith(ending):
                         skip = True
-                if skip:
+                if skip or property_name in ignore_properties_with_names:
                     continue
 
-                # handle foreign key links
-                if "anyOf" in property_info.keys():
-                    for sub_properties in property_info["anyOf"]:
-                        sub_node_name = property_name
+                prop_type, description, values = _property_fields(property_info)
+                node_property = Property(
+                    description=description,
+                    type=prop_type,
+                    values=values,
+                    name=property_name,
+                )
 
-                        # TODO better handle non-plural
-                        if sub_node_name.endswith("ies"):
-                            sub_node_name = sub_node_name[:-3] + "y"
-                        elif sub_node_name.endswith("s"):
-                            sub_node_name = sub_node_name[:-1]
+                if "term" in property_info and "termDef" in property_info["term"]:
+                    node_property.additional_metadata = {
+                        "cde_info": property_info["term"]["termDef"]
+                    }
 
-                        for sub_property_name, sub_property_info in (
-                            sub_properties.get("items", {})
-                            .get("properties", {})
-                            .items()
-                        ):
-                            skip = False
-                            for ending in ignore_properties_with_endings:
-                                if sub_property_name.strip().endswith(ending):
-                                    skip = True
-                            if skip:
-                                continue
+                properties.append(node_property)
 
-                            prop_type, description, values = _property_fields(
-                                sub_property_info
-                            )
-                            node_property = Property(
-                                description=description,
-                                type=prop_type,
-                                values=values,
-                                name=f"{sub_node_name}.{sub_property_name}",
-                            )
-
-                            if (
-                                "term" in sub_property_info
-                                and "termDef" in sub_property_info["term"]
-                            ):
-                                if not node_property.additional_metadata:
-                                    node_property.additional_metadata = {}
-
-                                node_property.additional_metadata.update(
-                                    {"cde_info": sub_property_info["term"]["termDef"]}
-                                )
-                            properties.append(node_property)
-                else:
-                    prop_type, description, values = _property_fields(property_info)
-                    node_property = Property(
-                        description=description,
-                        type=prop_type,
-                        values=values,
-                        name=property_name,
-                    )
-
-                    if "term" in property_info and "termDef" in property_info["term"]:
-                        if not node_property.additional_metadata:
-                            node_property.additional_metadata = {}
-
-                        node_property.additional_metadata.update(
-                            {"cde_info": property_info["term"]["termDef"]}
-                        )
-
-                    properties.append(node_property)
-
-            node = Node(
-                name=node_name,
-                description=node_info["description"],
-                properties=properties,
-                links=[
-                    link_info["name"]
-                    for link_info in node_info.get("links", [])
-                    if "name" in link_info
-                ],
+            data_model.nodes.append(
+                Node(
+                    name=node_name,
+                    description=node_info["description"],
+                    properties=properties,
+                    links=links,
+                )
             )
-
-            if not node.links and "subgroup" in node_info.get("links", {}):
-                node.links = [
-                    link_info["name"] for link_info in node_info["links"]["subgroup"]
-                ]
-
-            data_model.nodes.append(node)
 
         return data_model
 

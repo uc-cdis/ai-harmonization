@@ -1,4 +1,4 @@
-"""Tests for SimpleDataModel.from_linkml_yaml() and from_gdc_model() in ai_harmonization.simple_data_model."""
+"""Tests for ai_harmonization.simple_data_model."""
 
 import json
 import textwrap
@@ -425,12 +425,96 @@ class TestFromGdcModel:
                 {"n": {"properties": {"p": {"description": None}}}}
             )
 
-    def test_the_dispatcher_keeps_this_parse_for_a_gen3_dictionary(self):
-        """get_from_unknown_json_format returns from_gdc_model's nodes and properties."""
-        expected = SimpleDataModel.from_gdc_model(self.DICTIONARY)
-        model = SimpleDataModel.get_from_unknown_json_format(
-            json.dumps(self.DICTIONARY)
-        )
-        assert [(n.name, [p.name for p in n.properties]) for n in model.nodes] == [
-            (n.name, [p.name for p in n.properties]) for n in expected.nodes
+
+class TestFromGen3Model:
+    """from_gen3_model: which entries are nodes, which fields are properties, where a link goes, and where each property's type, description and values come from."""
+
+    # A link's property, short: the reader leaves it out by its name in the
+    # node's links, and does not read what it holds.
+    LINK_PROPERTY = {"anyOf": [{"type": "array"}, {"type": "object"}]}
+
+    DICTIONARY = {
+        "_terms": {"image_quality": {"description": "Quality of the image."}},
+        "metaschema": {"properties": {"links": {"type": "array"}}},
+        "root": {
+            "description": "The root of the dictionary.",
+            "properties": {"schema_version": {"type": "string"}},
+        },
+        "imaging_file": {
+            "description": "An image of a study participant or a sample.",
+            "systemProperties": ["id", "state"],
+            "properties": {
+                "type": {"enum": ["imaging_file"]},
+                "id": {"type": "string"},
+                "state": {
+                    "oneOf": [
+                        {"enum": ["uploaded", "validated"]},
+                        {"enum": ["released"]},
+                    ]
+                },
+                "image_quality": {
+                    "enum": [
+                        "Good image quality",
+                        "Poor image quality",
+                        "Not Reported",
+                    ],
+                    "term": {"description": "Quality of the image."},
+                },
+                "core_metadata_collections": LINK_PROPERTY,
+                "subjects": LINK_PROPERTY,
+                "samples": LINK_PROPERTY,
+            },
+            "links": [
+                {
+                    "name": "core_metadata_collections",
+                    "target_type": "core_metadata_collection",
+                },
+                {
+                    "exclusive": True,
+                    "required": True,
+                    "subgroup": [
+                        {"name": "subjects", "target_type": "subject"},
+                        {"name": "samples", "target_type": "sample"},
+                    ],
+                },
+            ],
+        },
+    }
+
+    def read_node(self):
+        """imaging_file, as from_gen3_model reads it from DICTIONARY."""
+        (node,) = SimpleDataModel.from_gen3_model(json.dumps(self.DICTIONARY)).nodes
+        return node
+
+    def test_shared_sections_metaschema_and_root_give_no_nodes(self):
+        """Only imaging_file is a node: _terms, metaschema and root are not."""
+        model = SimpleDataModel.from_gen3_model(json.dumps(self.DICTIONARY))
+        assert [node.name for node in model.nodes] == ["imaging_file"]
+
+    def test_links_system_properties_and_type_give_no_property(self):
+        """The three links, the systemProperties id and state, and type give no property: only image_quality stays."""
+        assert [p.name for p in self.read_node().properties] == ["image_quality"]
+
+    def test_each_link_goes_to_links_alone_or_in_a_subgroup(self):
+        """The link alone and the two links of the subgroup go to links, in the order listed."""
+        assert self.read_node().links == [
+            "core_metadata_collections",
+            "subjects",
+            "samples",
         ]
+
+    def test_type_values_and_description_come_from_where_the_dictionary_keeps_them(
+        self,
+    ):
+        """An enum gives the type and the values, and the term gives the description that the property lacks."""
+        properties = {p.name: p for p in self.read_node().properties}
+        image_quality = properties["image_quality"]
+        assert (
+            image_quality.type,
+            image_quality.values,
+            image_quality.description,
+        ) == (
+            "enum",
+            ["Good image quality", "Poor image quality", "Not Reported"],
+            "Quality of the image.",
+        )

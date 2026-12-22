@@ -1,14 +1,21 @@
-"""Tests for the multi-prompt merge logic and the document_formatter hook.
+"""Tests for the multi-prompt merge, the formatter hook and the target of each match.
 
-These avoid building real vector stores: MultiPromptSimilaritySearch is
-assembled from stub indexes via from_indexes(), and the formatter hook is
-exercised through get_data_model_as_langchain_documents().
+These tests build no real vector store:
+
+- MultiPromptSimilaritySearch comes from stub indexes, through from_indexes().
+- The formatter hook runs through get_data_model_as_langchain_documents().
+- The single-index search runs on a stub store that returns prepared documents.
 """
 
 import pytest
+from langchain_core.documents import Document
 
+from ai_harmonization.formatters import (
+    get_node_property_as_name_type_description_values,
+)
 from ai_harmonization.harmonization_approaches.similarity_inmem import (
     MultiPromptSimilaritySearch,
+    SimilaritySearchInMemoryVectorDb,
     TargetSlotMatch,
 )
 from ai_harmonization.simple_data_model import (
@@ -386,3 +393,141 @@ class TestDocumentFormatterHook:
             Property(name="field_b", description="Sex", type="string")
         )
         assert len(get_data_model_as_langchain_documents(target_model)) == 2
+
+    def test_node_property_and_type_kept_in_metadata(self, target_model):
+        """Each document keeps its target's node, property and type in metadata."""
+        (document,) = get_data_model_as_langchain_documents(target_model)
+        assert (
+            document.metadata["node_name"],
+            document.metadata["property_name"],
+            document.metadata["type"],
+        ) == ("TargetClass", "field_a", "integer")
+
+    def test_a_type_written_as_a_list_is_kept_as_text(self):
+        """A type that is a list, as in a Gen3 dictionary, stays text."""
+        target_model = SimpleDataModel(
+            nodes=[
+                Node(
+                    name="subject",
+                    description="",
+                    links=[],
+                    properties=[
+                        Property(
+                            name="submitter_id",
+                            description="A project-specific identifier.",
+                            type=["string"],
+                        )
+                    ],
+                )
+            ]
+        )
+        (document,) = get_data_model_as_langchain_documents(target_model)
+        assert document.metadata["type"] == "['string']"
+
+
+class StubVectorstore:
+    """A vector store that returns the same documents for any query."""
+
+    def __init__(self, documents):
+        """Keep the documents that every search returns."""
+        self.documents = documents
+
+    def similarity_search_with_relevance_scores(self, query, **kwargs):
+        """Every document, each with similarity 0.9."""
+        return [(document, 0.9) for document in self.documents]
+
+
+def stub_search(documents):
+    """A single-index search over the documents, built without a Chroma store."""
+    search = SimilaritySearchInMemoryVectorDb.__new__(SimilaritySearchInMemoryVectorDb)
+    search.vectorstore = StubVectorstore(documents)
+    search.document_formatter = get_node_property_as_string
+    search.input_target_model = None
+    return search
+
+
+class TestTargetOfAMatch:
+    """How a search names each match's target."""
+
+    @pytest.fixture
+    def target_model(self):
+        """A Gen3-style property: its description ends with a line break."""
+        return SimpleDataModel(
+            nodes=[
+                Node(
+                    name="demographic",
+                    description="",
+                    links=[],
+                    properties=[
+                        Property(
+                            name="race",
+                            description="Race of the participant.\n",
+                            type="array",
+                            values=["white", "asian"],
+                        )
+                    ],
+                )
+            ]
+        )
+
+    def test_a_line_break_before_the_values_keeps_the_exact_key(self, target_model):
+        """With values after a line break, the target is still node.property."""
+        documents = get_data_model_as_langchain_documents(
+            target_model,
+            document_formatter=get_node_property_as_name_type_description_values,
+        )
+        assert "\n Values: white | asian" in documents[0].page_content
+        (target_match,) = stub_search(documents).find_similar_target_slots("Race")
+        assert target_match["slot_key"] == "demographic.race"
+
+    def test_a_text_without_a_colon_keeps_the_exact_key(self, target_model):
+        """A text with no colon after the type still gives node.property."""
+        documents = get_data_model_as_langchain_documents(
+            target_model,
+            document_formatter=lambda node, prop: f"{node.name}.{prop.name} ({prop.type})",
+        )
+        (target_match,) = stub_search(documents).find_similar_target_slots("Race")
+        assert target_match["slot_key"] == "demographic.race"
+
+    def test_single_prompt_suggestions_name_the_exact_target(self, target_model):
+        """SimilaritySearchInMemoryVectorDb names the target's node, property and type."""
+        documents = get_data_model_as_langchain_documents(
+            target_model,
+            document_formatter=get_node_property_as_name_type_description_values,
+        )
+        source_model = SimpleDataModel(
+            nodes=[
+                Node(
+                    name="pht999999",
+                    description="",
+                    links=[],
+                    properties=[
+                        Property(
+                            name="RACE",
+                            description="Self-reported race",
+                            type="enum_integer",
+                            values=["White", "Asian"],
+                        )
+                    ],
+                )
+            ]
+        )
+        (suggestion,) = (
+            stub_search(documents)
+            .get_harmonization_suggestions(source_model)
+            .suggestions
+        )
+        assert (
+            suggestion.target_node,
+            suggestion.target_property,
+            suggestion.target_additional_metadata["type"],
+        ) == ("demographic", "race", "array")
+
+    def test_a_document_without_the_target_in_metadata_is_read_from_its_text(self):
+        """A document without the names in its metadata gets them from its text."""
+        document = Document(
+            page_content="demographic.race (array): Race of the participant.",
+            metadata={"description": "Race of the participant."},
+        )
+        (target_match,) = stub_search([document]).find_similar_target_slots("Race")
+        assert target_match["slot_key"] == "demographic.race"

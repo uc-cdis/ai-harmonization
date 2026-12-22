@@ -51,6 +51,38 @@ def _reject_foreign_target_model(embedded, requested):
     )
 
 
+def _get_node_prop_type_desc_from_document(document):
+    """The node, property, type and description of a document's target.
+
+    They come from the document's metadata. A collection that an earlier
+    version of ai_harmonization built has no such metadata. Its documents get
+    the node, property, type and description from their text.
+
+    Args:
+        document (Document): A document of the embedded target model.
+
+    Returns:
+        tuple[str, str, str, str]: The node, property, type and description.
+    """
+    metadata = document.metadata
+    if "node_name" in metadata:
+        return (
+            metadata["node_name"],
+            metadata["property_name"],
+            metadata["type"],
+            metadata["description"],
+        )
+    node_name, property_name, prop_type, description = (
+        get_node_prop_type_desc_from_string(document.page_content)
+    )
+    return (
+        node_name,
+        property_name,
+        prop_type,
+        metadata.get("description") or description,
+    )
+
+
 class TargetSlotMatch(TypedDict):
     """A single target slot returned by a similarity query."""
 
@@ -155,8 +187,8 @@ class SimilaritySearchInMemoryVectorDb(HarmonizationApproach):
         for document, similarity in get_similar_documents(
             self.vectorstore, query_text, **kwargs
         ):
-            node_name, property_name, _, parsed_description = (
-                get_node_prop_type_desc_from_string(document.page_content)
+            node_name, property_name, _, description = (
+                _get_node_prop_type_desc_from_document(document)
             )
             matches.append(
                 TargetSlotMatch(
@@ -166,13 +198,7 @@ class SimilaritySearchInMemoryVectorDb(HarmonizationApproach):
                         else document.page_content
                     ),
                     similarity=similarity,
-                    # Formatters may omit the description from the embedded
-                    # text, so prefer the copy kept in document metadata.
-                    target_description=(
-                        document.metadata.get("description")
-                        or parsed_description
-                        or document.page_content
-                    ),
+                    target_description=description or document.page_content,
                 )
             )
         return matches
@@ -218,14 +244,12 @@ class SimilaritySearchInMemoryVectorDb(HarmonizationApproach):
             source_additional_metadata["type"] = source_prop_type
 
             for single_suggested_doc, similarity in suggested_docs:
-                target_text = single_suggested_doc.page_content
-
                 (
                     target_node_name,
                     target_prop_name,
                     target_prop_type,
                     target_prop_desc,
-                ) = get_node_prop_type_desc_from_string(target_text)
+                ) = _get_node_prop_type_desc_from_document(single_suggested_doc)
 
                 target_additional_metadata = {}
                 target_additional_metadata["type"] = target_prop_type
@@ -237,10 +261,7 @@ class SimilaritySearchInMemoryVectorDb(HarmonizationApproach):
                     source_additional_metadata=source_additional_metadata,
                     target_node=target_node_name,
                     target_property=target_prop_name,
-                    target_description=(
-                        single_suggested_doc.metadata.get("description")
-                        or target_prop_desc
-                    ),
+                    target_description=target_prop_desc,
                     target_additional_metadata=target_additional_metadata,
                     similarity=similarity,
                 )

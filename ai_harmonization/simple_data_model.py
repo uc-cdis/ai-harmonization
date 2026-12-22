@@ -586,12 +586,13 @@ def get_data_model_as_langchain_documents(
     """
     Retrieves and converts a data model output to LangChain documents.
 
+    Each Document's metadata keeps the node, name, type and description of
+    its property.
+
     Args:
         data_model: The model whose properties become one Document each.
-        document_formatter: Turns a (Node, Property) pair into the text that
-            gets embedded. Defaults to ``get_node_property_as_string``. The
-            description is also stored in ``Document.metadata`` so it survives
-            formatters that leave it out of the embedded text.
+        document_formatter: Turns a Node and a Property into the text to
+            embed. Defaults to ``get_node_property_as_string``.
 
     Returns:
         List[Document]: A list of Document objects representing the converted LangChain documents.
@@ -604,7 +605,12 @@ def get_data_model_as_langchain_documents(
             documents.append(
                 Document(
                     page_content=document_formatter(node, node_property),
-                    metadata={"description": node_property.description},
+                    metadata={
+                        "node_name": node.name,
+                        "property_name": node_property.name,
+                        "type": str(node_property.type),
+                        "description": node_property.description,
+                    },
                 )
             )
 

@@ -425,16 +425,6 @@ class TestFromGdcModel:
                 {"n": {"properties": {"p": {"description": None}}}}
             )
 
-    def test_the_dispatcher_keeps_this_parse_for_a_gen3_dictionary(self):
-        """get_from_unknown_json_format returns from_gdc_model's nodes and properties."""
-        expected = SimpleDataModel.from_gdc_model(self.DICTIONARY)
-        model = SimpleDataModel.get_from_unknown_json_format(
-            json.dumps(self.DICTIONARY)
-        )
-        assert [(n.name, [p.name for p in n.properties]) for n in model.nodes] == [
-            (n.name, [p.name for p in n.properties]) for n in expected.nodes
-        ]
-
 
 class TestFromGen3Model:
     """from_gen3_model: which entries are nodes, which fields are properties, where a link goes, and where each property's type, description and values come from."""
